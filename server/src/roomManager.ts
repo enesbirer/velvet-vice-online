@@ -1,0 +1,1211 @@
+import {
+  CHARACTERS,
+  CharacterExpression,
+  CharacterId,
+  ClientSessionInfo,
+  DEFAULT_ROOM_SETTINGS,
+  GameMode,
+  GamePublicState,
+  MatchLogEntry,
+  PlayerPublicView,
+  PlayerStats,
+  RoomPhase,
+  RoomSettings,
+  TARGET_RANK_LABELS,
+  formatBidLabel,
+  sanitizeNickname,
+} from '@velvet-vice/shared';
+import { generateId, generateRoomCode, generateToken, secureRandomInt } from './crypto';
+import {
+  DeckState,
+  createDeckState,
+  playCards,
+  resolveDeckChallenge,
+  startNextDeckCycle,
+  toDeckPublicState,
+} from './deckEngine';
+import {
+  DiceState,
+  createDiceState,
+  getTotalDiceInPlay,
+  placeDiceBid,
+  resolveDiceChallenge,
+  startNextDiceRound,
+  toDicePublicState,
+} from './diceEngine';
+import { db } from './db';
+import { env } from './env';
+
+export interface InternalPlayer {
+  id: string;
+  socketId: string | null;
+  reconnectToken: string;
+  nickname: string;
+  characterId: CharacterId;
+  isHost: boolean;
+  isReady: boolean;
+  isConnected: boolean;
+  isEliminated: boolean;
+  strikes: number;
+  expression: CharacterExpression;
+  stats: PlayerStats;
+  seatIndex: number;
+  disconnectTimer: NodeJS.Timeout | null;
+}
+
+export interface Room {
+  code: string;
+  phase: RoomPhase;
+  settings: RoomSettings;
+  players: InternalPlayer[];
+  currentTurnPlayerId: string | null;
+  turnEndsAt: number | null;
+  turnSequence: number;
+  winnerId: string | null;
+  deck: DeckState | null;
+  dice: DiceState | null;
+  log: MatchLogEntry[];
+  revealEndsAt: number | null;
+  createdAt: number;
+  matchNumber: number;
+  turnTimer: NodeJS.Timeout | null;
+  revealTimer: NodeJS.Timeout | null;
+}
+
+function emptyStats(): PlayerStats {
+  return {
+    successfulBluffs: 0,
+    failedBluffs: 0,
+    successfulChallenges: 0,
+    failedChallenges: 0,
+    strikesReceived: 0,
+    cardsPlayed: 0,
+    bidsMade: 0,
+  };
+}
+
+function isValidCharacterId(id: string): id is CharacterId {
+  return CHARACTERS.some((c) => c.id === id);
+}
+
+export type RoomBroadcaster = {
+  emitRoomState: (room: Room) => void;
+  emitRoomEvent: (
+    room: Room,
+    type:
+      | 'card_played'
+      | 'challenge_started'
+      | 'challenge_resolved'
+      | 'dice_rolled'
+      | 'bid_placed'
+      | 'player_eliminated'
+      | 'match_started'
+      | 'match_finished'
+      | 'turn_timeout',
+    payload?: Record<string, unknown>,
+  ) => void;
+  emitRoomClosed: (roomCode: string, reason: string) => void;
+};
+
+export class RoomManager {
+  private rooms = new Map<string, Room>();
+  private socketToRoom = new Map<string, { roomCode: string; playerId: string }>();
+  private broadcaster: RoomBroadcaster;
+
+  constructor(broadcaster: RoomBroadcaster) {
+    this.broadcaster = broadcaster;
+  }
+
+  getRoom(code: string): Room | undefined {
+    return this.rooms.get(code.toUpperCase().trim());
+  }
+
+  getSocketContext(socketId: string): { room: Room; player: InternalPlayer } | null {
+    const ref = this.socketToRoom.get(socketId);
+    if (!ref) return null;
+    const room = this.rooms.get(ref.roomCode);
+    if (!room) {
+      this.socketToRoom.delete(socketId);
+      return null;
+    }
+    const player = room.players.find((p) => p.id === ref.playerId);
+    if (!player) {
+      this.socketToRoom.delete(socketId);
+      return null;
+    }
+    return { room, player };
+  }
+
+  getStatsSummary(): { rooms: number; players: number } {
+    let players = 0;
+    for (const r of this.rooms.values()) {
+      players += r.players.filter((p) => p.isConnected).length;
+    }
+    return { rooms: this.rooms.size, players };
+  }
+
+  disposeAll(): void {
+    for (const room of this.rooms.values()) {
+      this.clearTimers(room);
+      for (const p of room.players) {
+        this.clearPlayerDisconnectTimer(p);
+      }
+    }
+    this.rooms.clear();
+    this.socketToRoom.clear();
+  }
+
+  private createUniqueRoomCode(): string {
+    for (let i = 0; i < 50; i++) {
+      const code = generateRoomCode(6);
+      if (!this.rooms.has(code)) return code;
+    }
+    return generateRoomCode(8);
+  }
+
+  private pickAvailableCharacter(room: Room, preferred: CharacterId): CharacterId {
+    if (!room.players.some((p) => p.characterId === preferred)) {
+      return preferred;
+    }
+    const available = CHARACTERS.find((c) => !room.players.some((p) => p.characterId === c.id));
+    return available ? available.id : preferred;
+  }
+
+  private addLog(room: Room, text: string, tone: MatchLogEntry['tone']): void {
+    room.log.push({
+      id: generateId('log'),
+      text,
+      tone,
+      timestamp: Date.now(),
+    });
+    if (room.log.length > 60) {
+      room.log = room.log.slice(-60);
+    }
+  }
+
+  private clearTimers(room: Room): void {
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+    if (room.revealTimer) {
+      clearTimeout(room.revealTimer);
+      room.revealTimer = null;
+    }
+  }
+
+  private clearPlayerDisconnectTimer(player: InternalPlayer): void {
+    if (player.disconnectTimer) {
+      clearTimeout(player.disconnectTimer);
+      player.disconnectTimer = null;
+    }
+  }
+
+  private getActivePlayers(room: Room): InternalPlayer[] {
+    return room.players.filter((p) => !p.isEliminated);
+  }
+
+  private sanitizeSettings(input?: Partial<RoomSettings>): RoomSettings {
+    const base = { ...DEFAULT_ROOM_SETTINGS };
+    if (!input) return base;
+    if (input.gameMode === 'deck' || input.gameMode === 'dice') base.gameMode = input.gameMode;
+    if (input.maxPlayers === 2 || input.maxPlayers === 3 || input.maxPlayers === 4) {
+      base.maxPlayers = input.maxPlayers;
+    }
+    if (input.strikesToEliminate === 2 || input.strikesToEliminate === 3) {
+      base.strikesToEliminate = input.strikesToEliminate;
+    }
+    if (
+      input.turnTimerSeconds === 15 ||
+      input.turnTimerSeconds === 25 ||
+      input.turnTimerSeconds === 35 ||
+      input.turnTimerSeconds === 45
+    ) {
+      base.turnTimerSeconds = input.turnTimerSeconds;
+    }
+    if (typeof input.isPublic === 'boolean') base.isPublic = input.isPublic;
+    return base;
+  }
+
+  createRoom(
+    socketId: string,
+    nicknameRaw: string,
+    characterIdRaw: CharacterId,
+    settingsInput?: Partial<RoomSettings>,
+  ): { ok: true; session: ClientSessionInfo; room: Room } | { ok: false; error: string } {
+    this.leaveRoom(socketId);
+
+    const nickname = sanitizeNickname(nicknameRaw);
+    if (!nickname || nickname.length < 2) {
+      return { ok: false, error: 'Enter a nickname (2–18 characters).' };
+    }
+    const characterId: CharacterId = isValidCharacterId(characterIdRaw) ? characterIdRaw : 'vesper';
+
+    const code = this.createUniqueRoomCode();
+    const playerId = generateId('p');
+    const reconnectToken = generateToken();
+    const host: InternalPlayer = {
+      id: playerId,
+      socketId,
+      reconnectToken,
+      nickname,
+      characterId,
+      isHost: true,
+      isReady: true, // host starts ready
+      isConnected: true,
+      isEliminated: false,
+      strikes: 0,
+      expression: 'idle',
+      stats: emptyStats(),
+      seatIndex: 0,
+      disconnectTimer: null,
+    };
+
+    const room: Room = {
+      code,
+      phase: 'lobby',
+      settings: this.sanitizeSettings(settingsInput),
+      players: [host],
+      currentTurnPlayerId: null,
+      turnEndsAt: null,
+      turnSequence: 0,
+      winnerId: null,
+      deck: null,
+      dice: null,
+      log: [],
+      revealEndsAt: null,
+      createdAt: Date.now(),
+      matchNumber: 0,
+      turnTimer: null,
+      revealTimer: null,
+    };
+
+    this.addLog(room, `${nickname} opened table ${code}.`, 'info');
+    this.rooms.set(code, room);
+    this.socketToRoom.set(socketId, { roomCode: code, playerId });
+    this.broadcaster.emitRoomState(room);
+
+    return {
+      ok: true,
+      session: { playerId, reconnectToken, roomCode: code },
+      room,
+    };
+  }
+
+  joinRoom(
+    socketId: string,
+    roomCodeRaw: string,
+    nicknameRaw: string,
+    characterIdRaw: CharacterId,
+  ): { ok: true; session: ClientSessionInfo; room: Room } | { ok: false; error: string } {
+    const code = roomCodeRaw.toUpperCase().trim();
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: `Room "${code}" was not found.` };
+    }
+    if (room.phase !== 'lobby') {
+      return { ok: false, error: 'That match has already begun.' };
+    }
+    if (room.players.length >= room.settings.maxPlayers) {
+      return { ok: false, error: 'This table is already full.' };
+    }
+
+    const nickname = sanitizeNickname(nicknameRaw);
+    if (!nickname || nickname.length < 2) {
+      return { ok: false, error: 'Enter a nickname (2–18 characters).' };
+    }
+
+    this.leaveRoom(socketId);
+
+    const requestedChar: CharacterId = isValidCharacterId(characterIdRaw) ? characterIdRaw : 'dante';
+    const characterId = this.pickAvailableCharacter(room, requestedChar);
+
+    const playerId = generateId('p');
+    const reconnectToken = generateToken();
+    const usedSeats = new Set(room.players.map((p) => p.seatIndex));
+    let seatIndex = 0;
+    while (usedSeats.has(seatIndex) && seatIndex < 4) seatIndex += 1;
+
+    const player: InternalPlayer = {
+      id: playerId,
+      socketId,
+      reconnectToken,
+      nickname,
+      characterId,
+      isHost: false,
+      isReady: false,
+      isConnected: true,
+      isEliminated: false,
+      strikes: 0,
+      expression: 'idle',
+      stats: emptyStats(),
+      seatIndex,
+      disconnectTimer: null,
+    };
+
+    room.players.push(player);
+    this.addLog(room, `${nickname} took a seat at the table.`, 'info');
+    this.socketToRoom.set(socketId, { roomCode: code, playerId });
+    this.broadcaster.emitRoomState(room);
+
+    return {
+      ok: true,
+      session: { playerId, reconnectToken, roomCode: code },
+      room,
+    };
+  }
+
+  reconnect(
+    socketId: string,
+    roomCodeRaw: string,
+    reconnectToken: string,
+  ): { ok: true; session: ClientSessionInfo; room: Room } | { ok: false; error: string } {
+    const code = roomCodeRaw.toUpperCase().trim();
+    const room = this.rooms.get(code);
+    if (!room) {
+      return { ok: false, error: 'Room no longer exists.' };
+    }
+    const player = room.players.find((p) => p.reconnectToken === reconnectToken);
+    if (!player) {
+      return { ok: false, error: 'Session expired.' };
+    }
+
+    // Detach old socket mapping if any
+    if (player.socketId && player.socketId !== socketId) {
+      this.socketToRoom.delete(player.socketId);
+    }
+
+    this.clearPlayerDisconnectTimer(player);
+    player.socketId = socketId;
+    player.isConnected = true;
+    this.socketToRoom.set(socketId, { roomCode: code, playerId: player.id });
+    this.addLog(room, `${player.nickname} reconnected.`, 'info');
+    this.broadcaster.emitRoomState(room);
+
+    return {
+      ok: true,
+      session: { playerId: player.id, reconnectToken: player.reconnectToken, roomCode: code },
+      room,
+    };
+  }
+
+  findOrCreatePublicRoom(
+    socketId: string,
+    nicknameRaw: string,
+    characterIdRaw: CharacterId,
+    gameMode: GameMode,
+  ): { ok: true; session: ClientSessionInfo; room: Room; joinedExisting: boolean } | { ok: false; error: string } {
+    const candidate = Array.from(this.rooms.values()).find(
+      (r) =>
+        r.settings.isPublic &&
+        r.settings.gameMode === gameMode &&
+        r.phase === 'lobby' &&
+        r.players.length < r.settings.maxPlayers,
+    );
+
+    if (candidate) {
+      const joined = this.joinRoom(socketId, candidate.code, nicknameRaw, characterIdRaw);
+      if (joined.ok) {
+        return { ...joined, joinedExisting: true };
+      }
+      return joined;
+    }
+
+    const created = this.createRoom(socketId, nicknameRaw, characterIdRaw, {
+      gameMode,
+      isPublic: true,
+      maxPlayers: 4,
+    });
+    if (created.ok) {
+      return { ...created, joinedExisting: false };
+    }
+    return created;
+  }
+
+  handleDisconnect(socketId: string): void {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return;
+    const { room, player } = ctx;
+
+    this.socketToRoom.delete(socketId);
+    player.socketId = null;
+    player.isConnected = false;
+
+    if (room.phase === 'lobby') {
+      // Short grace period in lobby so page refreshes don't kick immediately
+      this.clearPlayerDisconnectTimer(player);
+      player.disconnectTimer = setTimeout(() => {
+        this.removePlayerPermanently(room.code, player.id);
+      }, 15_000);
+    } else {
+      this.addLog(room, `${player.nickname} lost connection.`, 'info');
+      this.clearPlayerDisconnectTimer(player);
+      player.disconnectTimer = setTimeout(() => {
+        this.removePlayerPermanently(room.code, player.id);
+      }, env.reconnectGraceMs);
+    }
+
+    this.broadcaster.emitRoomState(room);
+  }
+
+  leaveRoom(socketId: string): void {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return;
+    const { room, player } = ctx;
+    this.socketToRoom.delete(socketId);
+    this.clearPlayerDisconnectTimer(player);
+    this.removePlayerPermanently(room.code, player.id);
+  }
+
+  private removePlayerPermanently(roomCode: string, playerId: string): void {
+    const room = this.rooms.get(roomCode);
+    if (!room) return;
+    const idx = room.players.findIndex((p) => p.id === playerId);
+    if (idx === -1) return;
+
+    const [removed] = room.players.splice(idx, 1);
+    this.clearPlayerDisconnectTimer(removed);
+    if (removed.socketId) {
+      this.socketToRoom.delete(removed.socketId);
+    }
+
+    if (room.players.length === 0) {
+      this.clearTimers(room);
+      this.rooms.delete(roomCode);
+      return;
+    }
+
+    // Reassign host if needed
+    if (removed.isHost) {
+      const nextHost = room.players.find((p) => p.isConnected) || room.players[0];
+      nextHost.isHost = true;
+      nextHost.isReady = true;
+      this.addLog(room, `${nextHost.nickname} is now the host.`, 'info');
+    }
+
+    if (room.phase === 'lobby') {
+      this.addLog(room, `${removed.nickname} left the table.`, 'info');
+      this.broadcaster.emitRoomState(room);
+      return;
+    }
+
+    // Mid-match departure
+    this.addLog(room, `${removed.nickname} abandoned the table.`, 'elimination');
+    const remaining = this.getActivePlayers(room);
+
+    if (remaining.length <= 1) {
+      this.finishMatch(room, remaining[0] ?? null);
+      return;
+    }
+
+    // Clean up deck/dice references
+    if (room.deck) {
+      if (room.deck.hands[removed.id]) {
+        room.deck.discardPile.push(...room.deck.hands[removed.id]);
+        delete room.deck.hands[removed.id];
+      }
+      if (room.deck.currentClaim?.playerId === removed.id) {
+        room.deck.discardPile.push(...room.deck.currentClaim.cards);
+        room.deck.currentClaim = null;
+        room.deck.tablePileCount = 0;
+      }
+    }
+    if (room.dice) {
+      delete room.dice.diceByPlayer[removed.id];
+      if (room.dice.currentBid?.playerId === removed.id) {
+        room.dice.currentBid = null;
+      }
+    }
+
+    if (room.currentTurnPlayerId === removed.id) {
+      this.advanceTurn(room, remaining[0].id);
+    } else {
+      this.broadcaster.emitRoomState(room);
+    }
+  }
+
+  updateCharacter(socketId: string, characterId: CharacterId): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    if (ctx.room.phase !== 'lobby') return { ok: false, error: 'Cannot switch character mid-match.' };
+    if (!isValidCharacterId(characterId)) return { ok: false, error: 'Invalid character.' };
+
+    const taken = ctx.room.players.some((p) => p.id !== ctx.player.id && p.characterId === characterId);
+    if (taken) {
+      return { ok: false, error: 'Another player has already chosen that character.' };
+    }
+
+    ctx.player.characterId = characterId;
+    this.broadcaster.emitRoomState(ctx.room);
+    return { ok: true };
+  }
+
+  toggleReady(socketId: string): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    if (ctx.room.phase !== 'lobby') return { ok: false, error: 'Match already started.' };
+    if (ctx.player.isHost) {
+      ctx.player.isReady = true;
+    } else {
+      ctx.player.isReady = !ctx.player.isReady;
+    }
+    this.broadcaster.emitRoomState(ctx.room);
+    return { ok: true };
+  }
+
+  updateSettings(
+    socketId: string,
+    patch: Partial<RoomSettings>,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    if (!ctx.player.isHost) return { ok: false, error: 'Only the host can change table settings.' };
+    if (ctx.room.phase !== 'lobby') return { ok: false, error: 'Settings can only be changed in the lobby.' };
+
+    const merged = this.sanitizeSettings({ ...ctx.room.settings, ...patch });
+    if (merged.maxPlayers < ctx.room.players.length) {
+      return { ok: false, error: 'Max players cannot be lower than current player count.' };
+    }
+
+    ctx.room.settings = merged;
+    this.broadcaster.emitRoomState(ctx.room);
+    return { ok: true };
+  }
+
+  startGame(socketId: string): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room, player } = ctx;
+    if (!player.isHost) return { ok: false, error: 'Only the host can start the match.' };
+    if (room.phase !== 'lobby' && room.phase !== 'finished') {
+      return { ok: false, error: 'Match is already in progress.' };
+    }
+    if (room.players.length < 2) {
+      return { ok: false, error: 'At least 2 players are required to start.' };
+    }
+    if (room.phase === 'lobby' && room.players.some((p) => !p.isHost && !p.isReady)) {
+      return { ok: false, error: 'All players must be ready before starting.' };
+    }
+
+    this.beginMatch(room);
+    return { ok: true };
+  }
+
+  playAgain(socketId: string): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    if (!ctx.player.isHost) return { ok: false, error: 'Only the host can restart the match.' };
+    if (ctx.room.phase !== 'finished') return { ok: false, error: 'Match has not ended yet.' };
+    if (ctx.room.players.length < 2) {
+      return { ok: false, error: 'Need at least 2 players to start again.' };
+    }
+    this.beginMatch(ctx.room);
+    return { ok: true };
+  }
+
+  returnToLobby(socketId: string): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room } = ctx;
+    this.clearTimers(room);
+
+    room.phase = 'lobby';
+    room.currentTurnPlayerId = null;
+    room.turnEndsAt = null;
+    room.revealEndsAt = null;
+    room.winnerId = null;
+    room.deck = null;
+    room.dice = null;
+    for (const p of room.players) {
+      p.isEliminated = false;
+      p.strikes = 0;
+      p.expression = 'idle';
+      p.isReady = p.isHost;
+      p.stats = emptyStats();
+    }
+    this.addLog(room, 'Returned to the lobby.', 'info');
+    this.broadcaster.emitRoomState(room);
+    return { ok: true };
+  }
+
+  private beginMatch(room: Room): void {
+    this.clearTimers(room);
+    room.matchNumber += 1;
+    room.phase = 'playing';
+    room.winnerId = null;
+    room.revealEndsAt = null;
+    room.turnSequence = 1;
+    room.log = [];
+
+    // Order players by seatIndex
+    room.players.sort((a, b) => a.seatIndex - b.seatIndex);
+    for (const p of room.players) {
+      p.isEliminated = false;
+      p.strikes = 0;
+      p.expression = 'idle';
+      p.stats = emptyStats();
+    }
+
+    const activeIds = room.players.map((p) => p.id);
+    const firstPlayer = room.players[secureRandomInt(room.players.length)];
+
+    if (room.settings.gameMode === 'deck') {
+      room.dice = null;
+      room.deck = createDeckState(activeIds);
+      this.addLog(
+        room,
+        `Match #${room.matchNumber} — Liar's Deck! Target rank: ${TARGET_RANK_LABELS[room.deck.targetRank]}.`,
+        'info',
+      );
+      this.addLog(room, `${firstPlayer.nickname} opens the table.`, 'info');
+    } else {
+      room.deck = null;
+      room.dice = createDiceState(activeIds);
+      this.addLog(
+        room,
+        `Match #${room.matchNumber} — Liar's Dice! All dice rolled. Ones are wild.`,
+        'info',
+      );
+      this.addLog(room, `${firstPlayer.nickname} bids first.`, 'info');
+    }
+
+    room.currentTurnPlayerId = firstPlayer.id;
+    this.scheduleTurnTimer(room);
+
+    this.broadcaster.emitRoomEvent(room, 'match_started', { gameMode: room.settings.gameMode });
+    if (room.settings.gameMode === 'dice') {
+      this.broadcaster.emitRoomEvent(room, 'dice_rolled');
+    }
+    this.broadcaster.emitRoomState(room);
+  }
+
+  private getNextActivePlayerId(room: Room, currentId: string): string {
+    const ordered = room.players.slice().sort((a, b) => a.seatIndex - b.seatIndex);
+    const idx = ordered.findIndex((p) => p.id === currentId);
+    for (let offset = 1; offset <= ordered.length; offset++) {
+      const candidate = ordered[(idx + offset) % ordered.length];
+      if (!candidate.isEliminated) return candidate.id;
+    }
+    return currentId;
+  }
+
+  private scheduleTurnTimer(room: Room): void {
+    if (room.turnTimer) clearTimeout(room.turnTimer);
+    const durationMs = room.settings.turnTimerSeconds * 1000;
+    room.turnEndsAt = Date.now() + durationMs;
+    const expectedSeq = room.turnSequence;
+
+    room.turnTimer = setTimeout(() => {
+      this.handleTurnTimeout(room.code, expectedSeq);
+    }, durationMs);
+  }
+
+  private handleTurnTimeout(roomCode: string, expectedSeq: number): void {
+    const room = this.rooms.get(roomCode);
+    if (!room || room.phase !== 'playing') return;
+    if (room.turnSequence !== expectedSeq) return;
+    const player = room.players.find((p) => p.id === room.currentTurnPlayerId);
+    if (!player || player.isEliminated) return;
+
+    this.broadcaster.emitRoomEvent(room, 'turn_timeout', { playerId: player.id });
+
+    if (room.settings.gameMode === 'deck' && room.deck) {
+      const hand = room.deck.hands[player.id] || [];
+      if (hand.length > 0) {
+        // Auto-play 1 card so match never stalls
+        this.executeDeckPlay(room, player, [hand[0].id], true);
+      } else if (room.deck.currentClaim) {
+        this.executeDeckChallenge(room, player);
+      }
+    } else if (room.settings.gameMode === 'dice' && room.dice) {
+      if (room.dice.currentBid) {
+        this.executeDiceChallenge(room, player);
+      } else {
+        this.executeDiceBid(room, player, 1, 2, true);
+      }
+    }
+  }
+
+  private advanceTurn(room: Room, nextPlayerId: string): void {
+    room.currentTurnPlayerId = nextPlayerId;
+    room.turnSequence += 1;
+    this.scheduleTurnTimer(room);
+    this.broadcaster.emitRoomState(room);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Liar's Deck Actions
+  // ---------------------------------------------------------------------------
+
+  handleDeckPlay(
+    socketId: string,
+    cardIds: string[],
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room, player } = ctx;
+
+    if (room.settings.gameMode !== 'deck' || !room.deck) {
+      return { ok: false, error: 'This room is not playing Liar\'s Deck.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Wait for the current reveal to finish.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'It is not your turn.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Action ignored (stale turn).' };
+    }
+
+    return this.executeDeckPlay(room, player, cardIds, false);
+  }
+
+  private executeDeckPlay(
+    room: Room,
+    player: InternalPlayer,
+    cardIds: string[],
+    isAuto: boolean,
+  ): { ok: true } | { ok: false; error: string } {
+    if (!room.deck) return { ok: false, error: 'Deck state missing.' };
+
+    const res = playCards(room.deck, player.id, player.nickname, cardIds, room.turnSequence);
+    if (!res.ok) return res;
+
+    player.stats.cardsPlayed += res.count;
+    player.expression = 'confident';
+    // Reset other non-eliminated players to idle
+    for (const p of room.players) {
+      if (p.id !== player.id && !p.isEliminated && p.expression !== 'nervous') {
+        p.expression = 'idle';
+      }
+    }
+
+    const rankWord = TARGET_RANK_LABELS[room.deck.targetRank];
+    const plural = res.count === 1 ? rankWord : `${rankWord}s`;
+    this.addLog(
+      room,
+      `${player.nickname} played ${res.count} card${res.count === 1 ? '' : 's'} — "${res.count} ${plural}"${isAuto ? ' (auto)' : ''}.`,
+      'claim',
+    );
+
+    const nextId = this.getNextActivePlayerId(room, player.id);
+    this.broadcaster.emitRoomEvent(room, 'card_played', {
+      playerId: player.id,
+      count: res.count,
+      targetRank: room.deck.targetRank,
+    });
+    this.advanceTurn(room, nextId);
+    return { ok: true };
+  }
+
+  handleDeckChallenge(
+    socketId: string,
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room, player } = ctx;
+
+    if (room.settings.gameMode !== 'deck' || !room.deck) {
+      return { ok: false, error: 'This room is not playing Liar\'s Deck.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Wait for the current reveal to finish.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'It is not your turn.' };
+    }
+    if (!room.deck.currentClaim) {
+      return { ok: false, error: 'There is no claim to challenge yet.' };
+    }
+    if (room.deck.currentClaim.playerId === player.id) {
+      return { ok: false, error: 'You cannot challenge your own claim.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Action ignored (stale turn).' };
+    }
+
+    this.executeDeckChallenge(room, player);
+    return { ok: true };
+  }
+
+  private executeDeckChallenge(room: Room, challenger: InternalPlayer): void {
+    if (!room.deck || !room.deck.currentClaim) return;
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+
+    const { result, wasBluff, penalizedPlayerId, accusedPlayerId } = resolveDeckChallenge(
+      room.deck,
+      challenger.id,
+      challenger.nickname,
+    );
+
+    const accused = room.players.find((p) => p.id === accusedPlayerId)!;
+    const penalized = room.players.find((p) => p.id === penalizedPlayerId)!;
+
+    // Update stats & expressions
+    if (wasBluff) {
+      challenger.stats.successfulChallenges += 1;
+      accused.stats.failedBluffs += 1;
+      challenger.expression = 'laughing';
+      accused.expression = 'surprised';
+    } else {
+      challenger.stats.failedChallenges += 1;
+      accused.stats.successfulBluffs += 1;
+      challenger.expression = 'angry';
+      accused.expression = 'laughing';
+    }
+
+    // Apply strike
+    penalized.strikes += 1;
+    penalized.stats.strikesReceived += 1;
+    let eliminatedPlayer: InternalPlayer | null = null;
+    if (penalized.strikes >= room.settings.strikesToEliminate) {
+      penalized.isEliminated = true;
+      penalized.expression = 'defeat';
+      result.eliminatedPlayerId = penalized.id;
+      eliminatedPlayer = penalized;
+    }
+
+    this.addLog(room, `${challenger.nickname} challenged ${accused.nickname}!`, 'challenge');
+    if (wasBluff) {
+      this.addLog(
+        room,
+        `BLUFF CAUGHT! ${accused.nickname} lied — receives strike ${penalized.strikes}/${room.settings.strikesToEliminate}.`,
+        'bluff',
+      );
+    } else {
+      this.addLog(
+        room,
+        `TRUTHFUL! ${accused.nickname} told the truth — ${challenger.nickname} receives strike ${penalized.strikes}/${room.settings.strikesToEliminate}.`,
+        'truth',
+      );
+    }
+    if (eliminatedPlayer) {
+      this.addLog(room, `${eliminatedPlayer.nickname} has been eliminated!`, 'elimination');
+    }
+
+    room.phase = 'revealing';
+    room.turnEndsAt = null;
+    room.revealEndsAt = Date.now() + env.revealDurationMs;
+
+    this.broadcaster.emitRoomEvent(room, 'challenge_resolved', {
+      mode: 'deck',
+      wasBluff,
+      penalizedPlayerId,
+      eliminatedPlayerId: eliminatedPlayer?.id ?? null,
+    });
+    if (eliminatedPlayer) {
+      this.broadcaster.emitRoomEvent(room, 'player_eliminated', { playerId: eliminatedPlayer.id });
+    }
+    this.broadcaster.emitRoomState(room);
+
+    room.revealTimer = setTimeout(() => {
+      this.afterChallengeReveal(room.code, penalized.id, eliminatedPlayer?.id ?? null);
+    }, env.revealDurationMs);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Liar's Dice Actions
+  // ---------------------------------------------------------------------------
+
+  handleDiceBid(
+    socketId: string,
+    quantity: number,
+    face: 1 | 2 | 3 | 4 | 5 | 6,
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room, player } = ctx;
+
+    if (room.settings.gameMode !== 'dice' || !room.dice) {
+      return { ok: false, error: 'This room is not playing Liar\'s Dice.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Wait for the current reveal to finish.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'It is not your turn.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Action ignored (stale turn).' };
+    }
+
+    return this.executeDiceBid(room, player, quantity, face, false);
+  }
+
+  private executeDiceBid(
+    room: Room,
+    player: InternalPlayer,
+    quantity: number,
+    face: 1 | 2 | 3 | 4 | 5 | 6,
+    isAuto: boolean,
+  ): { ok: true } | { ok: false; error: string } {
+    if (!room.dice) return { ok: false, error: 'Dice state missing.' };
+    const activeIds = this.getActivePlayers(room).map((p) => p.id);
+    const res = placeDiceBid(room.dice, activeIds, player.id, player.nickname, quantity, face);
+    if (!res.ok) return res;
+
+    player.stats.bidsMade += 1;
+    player.expression = 'confident';
+    for (const p of room.players) {
+      if (p.id !== player.id && !p.isEliminated) {
+        p.expression = 'idle';
+      }
+    }
+
+    this.addLog(
+      room,
+      `${player.nickname} bids ${formatBidLabel(quantity, face)}${isAuto ? ' (auto)' : ''}.`,
+      'bid',
+    );
+
+    const nextId = this.getNextActivePlayerId(room, player.id);
+    this.broadcaster.emitRoomEvent(room, 'bid_placed', {
+      playerId: player.id,
+      quantity,
+      face,
+    });
+    this.advanceTurn(room, nextId);
+    return { ok: true };
+  }
+
+  handleDiceChallenge(
+    socketId: string,
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'You are not in a room.' };
+    const { room, player } = ctx;
+
+    if (room.settings.gameMode !== 'dice' || !room.dice) {
+      return { ok: false, error: 'This room is not playing Liar\'s Dice.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Wait for the current reveal to finish.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'It is not your turn.' };
+    }
+    if (!room.dice.currentBid) {
+      return { ok: false, error: 'No bid to challenge yet.' };
+    }
+    if (room.dice.currentBid.playerId === player.id) {
+      return { ok: false, error: 'You cannot challenge your own bid.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Action ignored (stale turn).' };
+    }
+
+    this.executeDiceChallenge(room, player);
+    return { ok: true };
+  }
+
+  private executeDiceChallenge(room: Room, challenger: InternalPlayer): void {
+    if (!room.dice || !room.dice.currentBid) return;
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+
+    const activeIds = this.getActivePlayers(room).map((p) => p.id);
+    const { result, wasValid, penalizedPlayerId, bidderId } = resolveDiceChallenge(
+      room.dice,
+      activeIds,
+      challenger.id,
+      challenger.nickname,
+    );
+
+    const bidder = room.players.find((p) => p.id === bidderId)!;
+    const penalized = room.players.find((p) => p.id === penalizedPlayerId)!;
+
+    if (wasValid) {
+      challenger.stats.failedChallenges += 1;
+      bidder.stats.successfulBluffs += 1;
+      challenger.expression = 'angry';
+      bidder.expression = 'laughing';
+    } else {
+      challenger.stats.successfulChallenges += 1;
+      bidder.stats.failedBluffs += 1;
+      challenger.expression = 'laughing';
+      bidder.expression = 'surprised';
+    }
+
+    penalized.strikes += 1;
+    penalized.stats.strikesReceived += 1;
+    let eliminatedPlayer: InternalPlayer | null = null;
+    if (penalized.strikes >= room.settings.strikesToEliminate) {
+      penalized.isEliminated = true;
+      penalized.expression = 'defeat';
+      result.eliminatedPlayerId = penalized.id;
+      eliminatedPlayer = penalized;
+    }
+
+    this.addLog(
+      room,
+      `${challenger.nickname} challenged ${bidder.nickname}'s bid of ${formatBidLabel(result.bid.quantity, result.bid.face)}!`,
+      'challenge',
+    );
+    if (wasValid) {
+      this.addLog(
+        room,
+        `BID HELD! Found ${result.actualCount} matching — ${challenger.nickname} receives strike ${penalized.strikes}/${room.settings.strikesToEliminate}.`,
+        'truth',
+      );
+    } else {
+      this.addLog(
+        room,
+        `CAUGHT OVERBIDDING! Only ${result.actualCount} found — ${bidder.nickname} receives strike ${penalized.strikes}/${room.settings.strikesToEliminate}.`,
+        'bluff',
+      );
+    }
+    if (eliminatedPlayer) {
+      this.addLog(room, `${eliminatedPlayer.nickname} has been eliminated!`, 'elimination');
+    }
+
+    room.phase = 'revealing';
+    room.turnEndsAt = null;
+    room.revealEndsAt = Date.now() + env.revealDurationMs;
+
+    this.broadcaster.emitRoomEvent(room, 'challenge_resolved', {
+      mode: 'dice',
+      wasValid,
+      actualCount: result.actualCount,
+      penalizedPlayerId,
+      eliminatedPlayerId: eliminatedPlayer?.id ?? null,
+    });
+    if (eliminatedPlayer) {
+      this.broadcaster.emitRoomEvent(room, 'player_eliminated', { playerId: eliminatedPlayer.id });
+    }
+    this.broadcaster.emitRoomState(room);
+
+    room.revealTimer = setTimeout(() => {
+      this.afterChallengeReveal(room.code, penalized.id, eliminatedPlayer?.id ?? null);
+    }, env.revealDurationMs);
+  }
+
+  private afterChallengeReveal(
+    roomCode: string,
+    penalizedId: string,
+    eliminatedId: string | null,
+  ): void {
+    const room = this.rooms.get(roomCode);
+    if (!room || room.phase !== 'revealing') return;
+
+    const active = this.getActivePlayers(room);
+    if (active.length <= 1) {
+      this.finishMatch(room, active[0] ?? null);
+      return;
+    }
+
+    const activeIds = active.map((p) => p.id);
+    for (const p of active) {
+      p.expression = 'idle';
+    }
+
+    if (room.settings.gameMode === 'deck' && room.deck) {
+      startNextDeckCycle(room.deck, activeIds, eliminatedId);
+      this.addLog(
+        room,
+        `Cycle #${room.deck.cycleNumber} — New target rank: ${TARGET_RANK_LABELS[room.deck.targetRank]}.`,
+        'info',
+      );
+    } else if (room.settings.gameMode === 'dice' && room.dice) {
+      startNextDiceRound(room.dice, activeIds, eliminatedId);
+      this.addLog(
+        room,
+        `Round #${room.dice.roundNumber} — Dice re-rolled (${getTotalDiceInPlay(room.dice, activeIds)} dice in play).`,
+        'info',
+      );
+      this.broadcaster.emitRoomEvent(room, 'dice_rolled');
+    }
+
+    const starter =
+      active.find((p) => p.id === penalizedId) || active[0];
+
+    room.phase = 'playing';
+    room.revealEndsAt = null;
+    this.advanceTurn(room, starter.id);
+  }
+
+  private finishMatch(room: Room, winner: InternalPlayer | null): void {
+    this.clearTimers(room);
+    room.phase = 'finished';
+    room.currentTurnPlayerId = null;
+    room.turnEndsAt = null;
+    room.revealEndsAt = null;
+    room.winnerId = winner ? winner.id : null;
+
+    for (const p of room.players) {
+      if (winner && p.id === winner.id) {
+        p.expression = 'victory';
+      } else {
+        p.expression = 'defeat';
+      }
+    }
+
+    if (winner) {
+      this.addLog(room, `${winner.nickname} wins the table!`, 'victory');
+    }
+
+    this.broadcaster.emitRoomEvent(room, 'match_finished', { winnerId: winner?.id ?? null });
+    this.broadcaster.emitRoomState(room);
+
+    if (winner) {
+      void db.recordMatch({
+        roomCode: room.code,
+        gameMode: room.settings.gameMode,
+        winnerNickname: winner.nickname,
+        players: room.players.map((p) => ({
+          nickname: p.nickname,
+          characterId: p.characterId,
+          strikes: p.strikes,
+          isWinner: p.id === winner.id,
+          stats: p.stats,
+        })),
+      });
+    }
+  }
+
+  toPublicStateForPlayer(room: Room, recipientPlayerId: string): GamePublicState {
+    const activeIds = this.getActivePlayers(room).map((p) => p.id);
+    const players: PlayerPublicView[] = room.players
+      .slice()
+      .sort((a, b) => a.seatIndex - b.seatIndex)
+      .map((p) => ({
+        id: p.id,
+        nickname: p.nickname,
+        characterId: p.characterId,
+        isHost: p.isHost,
+        isReady: p.isReady,
+        isConnected: p.isConnected,
+        isEliminated: p.isEliminated,
+        strikes: p.strikes,
+        expression: p.expression,
+        stats: { ...p.stats },
+        seatIndex: p.seatIndex,
+      }));
+
+    return {
+      roomCode: room.code,
+      phase: room.phase,
+      settings: { ...room.settings },
+      players,
+      currentTurnPlayerId: room.currentTurnPlayerId,
+      turnEndsAt: room.turnEndsAt,
+      turnSequence: room.turnSequence,
+      winnerId: room.winnerId,
+      deck: room.deck ? toDeckPublicState(room.deck, recipientPlayerId) : null,
+      dice: room.dice ? toDicePublicState(room.dice, activeIds, recipientPlayerId) : null,
+      log: room.log.slice(-30),
+      revealEndsAt: room.revealEndsAt,
+      createdAt: room.createdAt,
+      matchNumber: room.matchNumber,
+    };
+  }
+}

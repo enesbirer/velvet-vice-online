@@ -1,0 +1,29 @@
+{
+  "name": "velvet-vice",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VELVET VICE: THE LAST BLUFF — Online Multiplayer Casino Bluffing Game",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
+    "dev:server": "npm run dev --workspace=server",
+    "dev:client": "npm run dev --workspace=client",
+    "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
+    "build:client": "npm run build --workspace=shared && npm run build --workspace=client",
+    "build:server": "npm run build --workspace=shared && npm run build --workspace=server",
+    "start": "npm run start --workspace=server",
+    "start:server": "npm run start --workspace=server",
+    "test": "npm run test --workspace=server",
+    "typecheck": "npm run build --workspace=shared && npm run typecheck --workspace=server && npm run typecheck --workspace=client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

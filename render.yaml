@@ -1,0 +1,22 @@
+# Render Blueprint — VELVET VICE Backend (Node.js + Socket.IO WebSocket Service)
+services:
+  - type: web
+    name: velvet-vice-server
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build:server
+    startCommand: npm run start:server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Deploy sonrasında Netlify canlı URL'nizi girin (örn: https://velvet-vice.netlify.app)
+      - key: CLIENT_ORIGIN
+        sync: false
+      # İsteğe bağlı: PostgreSQL bağlantı adresi (boş bırakılırsa in-memory çalışır)
+      - key: DATABASE_URL
+        sync: false
+      - key: RECONNECT_GRACE_MS
+        value: "90000"
+      - key: REVEAL_DURATION_MS
+        value: "3800"

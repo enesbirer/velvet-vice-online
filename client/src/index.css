@@ -1,0 +1,167 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Cinzel", Georgia, serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+
+  --color-obsidian: #090708;
+  --color-charcoal: #141013;
+  --color-burgundy: #5e0d1e;
+  --color-crimson: #8f142c;
+  --color-gold: #d4af37;
+  --color-gold-light: #f3dc8a;
+  --color-emerald-felt: #0c3b2e;
+  --color-emerald-deep: #07221b;
+  --color-amber-lamp: #f59e0b;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  width: 100%;
+  overflow-x: hidden;
+  background-color: #090708;
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-serif-luxury {
+  font-family: var(--font-serif);
+}
+
+/* Ornate gold text gradient */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #f8e7a1 0%, #d4af37 45%, #9f7521 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Velvet felt texture */
+.felt-surface {
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(25, 112, 86, 0.92) 0%, rgba(12, 59, 46, 0.96) 52%, rgba(5, 24, 19, 0.99) 100%),
+    repeating-radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 4px);
+  box-shadow:
+    inset 0 0 80px rgba(0, 0, 0, 0.65),
+    inset 0 0 18px rgba(212, 175, 55, 0.14),
+    0 24px 70px rgba(0, 0, 0, 0.85);
+}
+
+/* Mahogany wood table rail */
+.wood-rail {
+  background:
+    linear-gradient(145deg, #3c1614 0%, #1c0b0a 40%, #2d1110 70%, #150707 100%);
+  box-shadow:
+    0 0 0 2px rgba(212, 175, 55, 0.45),
+    0 0 0 6px rgba(15, 7, 8, 0.95),
+    0 0 0 7px rgba(212, 175, 55, 0.25),
+    0 30px 90px rgba(0, 0, 0, 0.92),
+    inset 0 3px 10px rgba(255, 200, 130, 0.18),
+    inset 0 -4px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* Subtle crimson velvet button */
+.btn-crimson {
+  background: linear-gradient(180deg, #a81c36 0%, #6d0f22 100%);
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  box-shadow: 0 8px 24px rgba(143, 20, 44, 0.45), inset 0 1px 0 rgba(255, 220, 220, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-crimson:hover:not(:disabled) {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(168, 28, 54, 0.6), inset 0 1px 0 rgba(255, 235, 235, 0.35);
+}
+.btn-crimson:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #ecd073 0%, #b88b26 100%);
+  color: #160e04;
+  border: 1px solid #f7e6a3;
+  box-shadow: 0 8px 24px rgba(212, 175, 55, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.btn-gold:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-obsidian {
+  background: linear-gradient(180deg, rgba(38, 29, 34, 0.92) 0%, rgba(18, 13, 16, 0.95) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+}
+.btn-obsidian:hover:not(:disabled) {
+  border-color: rgba(212, 175, 55, 0.68);
+  transform: translateY(-1px);
+}
+
+/* Glass panel in casino theme */
+.casino-panel {
+  background: linear-gradient(180deg, rgba(22, 15, 19, 0.92) 0%, rgba(11, 8, 10, 0.96) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(243, 220, 138, 0.1);
+  backdrop-filter: blur(12px);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+    opacity: 0.22;
+  }
+  50% {
+    transform: translateY(-22px);
+    opacity: 0.55;
+  }
+}
+
+@keyframes lampSway {
+  0%, 100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg);
+  }
+}
+
+@keyframes neonPulse {
+  0%, 100% {
+    opacity: 0.55;
+    filter: drop-shadow(0 0 10px rgba(225, 29, 72, 0.55));
+  }
+  50% {
+    opacity: 0.85;
+    filter: drop-shadow(0 0 18px rgba(225, 29, 72, 0.85));
+  }
+}
+
+/* Thin gold scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0d090b;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 55, 0.35);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 55, 0.6);
+}
