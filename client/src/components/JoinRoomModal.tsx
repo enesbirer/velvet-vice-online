@@ -35,7 +35,7 @@ export const JoinRoomModal: React.FC<Props> = ({
       >
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold tracking-[0.14em] text-gold-gradient">
-            JOIN TABLE
+            MASAYA KATIL
           </h2>
           <button
             type="button"
@@ -46,7 +46,7 @@ export const JoinRoomModal: React.FC<Props> = ({
           </button>
         </div>
         <p className="mt-1 text-xs text-[#bfb19b]">
-          Enter the 6-character invitation code shared by the host.
+          Oda kurucusunun paylaştığı 6 haneli davet kodunu girin.
         </p>
 
         <input
@@ -71,7 +71,7 @@ export const JoinRoomModal: React.FC<Props> = ({
             onClick={onClose}
             className="btn-obsidian flex-1 rounded-xl py-3 text-xs font-semibold uppercase tracking-wider text-[#d8cbb5]"
           >
-            Cancel
+            İptal
           </button>
           <button
             type="submit"
@@ -79,7 +79,7 @@ export const JoinRoomModal: React.FC<Props> = ({
             className="btn-crimson flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-xs font-bold uppercase tracking-wider text-white disabled:opacity-45"
           >
             <DoorOpen className="h-4 w-4" />
-            Enter Room
+            Odaya Gir
           </button>
         </div>
       </motion.form>

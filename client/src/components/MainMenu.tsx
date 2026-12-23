@@ -37,6 +37,29 @@ interface Props {
   busy: boolean;
 }
 
+const MODE_OPTIONS: Array<{ id: GameMode; label: string; activeCls: string }> = [
+  {
+    id: 'deck',
+    label: 'Yalancı Deste',
+    activeCls: 'bg-[#7d142a] text-[#fff3d6] shadow-[0_0_12px_rgba(143,20,44,0.6)]',
+  },
+  {
+    id: 'dice',
+    label: 'Yalancı Zar',
+    activeCls: 'bg-[#0e4e3c] text-[#ecfdf5] shadow-[0_0_12px_rgba(16,185,129,0.4)]',
+  },
+  {
+    id: 'pisti',
+    label: 'Pişti',
+    activeCls: 'bg-[#7c4f12] text-[#fff5d6] shadow-[0_0_12px_rgba(212,175,55,0.45)]',
+  },
+  {
+    id: 'blackjack',
+    label: 'Blackjack (21)',
+    activeCls: 'bg-[#1e3a5f] text-[#e0f2fe] shadow-[0_0_12px_rgba(59,130,246,0.4)]',
+  },
+];
+
 export const MainMenu: React.FC<Props> = ({
   nickname,
   setNickname,
@@ -59,7 +82,7 @@ export const MainMenu: React.FC<Props> = ({
 
   return (
     <div className="relative z-10 flex min-h-screen flex-col justify-between px-4 py-6 sm:px-8">
-      {/* Top Bar */}
+      {/* Üst Menü */}
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5 rounded-full border border-[#d4af37]/30 bg-black/45 px-3 py-1.5 text-xs backdrop-blur">
           <span
@@ -68,7 +91,7 @@ export const MainMenu: React.FC<Props> = ({
             }`}
           />
           <span className="text-[#e7dcc7]">
-            {isConnected ? 'Live Server Ready' : 'Connecting...'}
+            {isConnected ? 'Sunucu Hazır' : 'Bağlanılıyor...'}
           </span>
         </div>
 
@@ -77,7 +100,7 @@ export const MainMenu: React.FC<Props> = ({
             type="button"
             onClick={onToggleMute}
             className="btn-obsidian flex h-10 w-10 items-center justify-center rounded-full text-[#f3dc8a]"
-            title={muted ? 'Unmute Audio' : 'Mute Audio'}
+            title={muted ? 'Sesi Aç' : 'Sesi Kapat'}
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
@@ -87,7 +110,7 @@ export const MainMenu: React.FC<Props> = ({
             className="btn-obsidian flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-[#f3e6cf]"
           >
             <BookOpen className="h-3.5 w-3.5 text-[#d4af37]" />
-            <span className="hidden sm:inline">How to Play</span>
+            <span className="hidden sm:inline">Nasıl Oynanır</span>
           </button>
           <button
             type="button"
@@ -95,14 +118,13 @@ export const MainMenu: React.FC<Props> = ({
             className="btn-obsidian flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium text-[#f3e6cf]"
           >
             <Settings className="h-3.5 w-3.5 text-[#d4af37]" />
-            <span className="hidden sm:inline">Settings</span>
+            <span className="hidden sm:inline">Ayarlar</span>
           </button>
         </div>
       </header>
 
-      {/* Center Hero */}
+      {/* Merkez Hero */}
       <main className="mx-auto my-6 grid w-full max-w-5xl grid-cols-1 items-center gap-8 lg:grid-cols-12">
-        {/* Left: Title & Controls */}
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -111,32 +133,33 @@ export const MainMenu: React.FC<Props> = ({
         >
           <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d4af37]/35 bg-[#5e0d1e]/35 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#f3dc8a]">
             <Sparkles className="h-3 w-3" />
-            Underground High-Stakes Bluffing
+            Yeraltı Çok Oyunculu Casino Salonu
           </div>
 
           <h1 className="font-display text-5xl font-black tracking-[0.12em] text-gold-gradient drop-shadow-[0_6px_28px_rgba(212,175,55,0.28)] sm:text-6xl xl:text-7xl">
             VELVET VICE
           </h1>
           <p className="font-serif-luxury mt-1 text-2xl italic tracking-[0.16em] text-[#e6d6bc]/90 sm:text-3xl">
-            The Last Bluff
+            Son Blöf
           </p>
 
           <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-[#cfc3ae] lg:mx-0">
-            Step beneath the velvet curtain into a real-time multiplayer bluffing lounge. Outwit
-            friends across <span className="text-[#f3dc8a]">Liar&apos;s Deck</span> and{' '}
-            <span className="text-[#f3dc8a]">Liar&apos;s Dice</span> — one wrong call costs you a
-            strike.
+            Kadife perdenin ardına geç ve gerçek zamanlı çok oyunculu masalara otur.{' '}
+            <span className="text-[#f3dc8a]">Yalancı Deste</span>,{' '}
+            <span className="text-[#f3dc8a]">Yalancı Zar</span>,{' '}
+            <span className="text-[#f3dc8a]">Pişti</span> ve{' '}
+            <span className="text-[#f3dc8a]">Blackjack (21)</span> seni bekliyor.
           </p>
 
-          {/* Nickname + Game Mode selector */}
+          {/* Takma Ad + Oyun Modu */}
           <div className="casino-panel mt-6 rounded-2xl p-4 sm:p-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+              <div className="sm:col-span-5">
                 <label
                   htmlFor="vv-nickname"
                   className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d4af37]"
                 >
-                  Your Alias
+                  Takma Adın
                 </label>
                 <input
                   id="vv-nickname"
@@ -144,38 +167,28 @@ export const MainMenu: React.FC<Props> = ({
                   maxLength={18}
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  placeholder="Enter nickname..."
+                  placeholder="Takma ad gir..."
                   className="w-full rounded-xl border border-[#d4af37]/35 bg-black/55 px-3.5 py-2.5 text-sm text-[#fff6e5] outline-none transition focus:border-[#f3dc8a]"
                 />
               </div>
 
-              <div>
+              <div className="sm:col-span-7">
                 <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d4af37]">
-                  Preferred Mode
+                  Oyun Modu
                 </span>
                 <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#d4af37]/25 bg-black/55 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setGameMode('deck')}
-                    className={`rounded-lg py-2 text-xs font-semibold transition ${
-                      gameMode === 'deck'
-                        ? 'bg-[#7d142a] text-[#fff3d6] shadow-[0_0_12px_rgba(143,20,44,0.6)]'
-                        : 'text-[#bfb19b] hover:text-white'
-                    }`}
-                  >
-                    Liar&apos;s Deck
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGameMode('dice')}
-                    className={`rounded-lg py-2 text-xs font-semibold transition ${
-                      gameMode === 'dice'
-                        ? 'bg-[#0e4e3c] text-[#ecfdf5] shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                        : 'text-[#bfb19b] hover:text-white'
-                    }`}
-                  >
-                    Liar&apos;s Dice
-                  </button>
+                  {MODE_OPTIONS.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setGameMode(m.id)}
+                      className={`rounded-lg py-2 text-xs font-semibold transition ${
+                        gameMode === m.id ? m.activeCls : 'text-[#bfb19b] hover:text-white'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -186,7 +199,7 @@ export const MainMenu: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Primary Actions */}
+            {/* Ana Butonlar */}
             <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
@@ -195,7 +208,7 @@ export const MainMenu: React.FC<Props> = ({
                 className="btn-gold flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
-                Private Room
+                Özel Oda Kur
               </button>
               <button
                 type="button"
@@ -204,7 +217,7 @@ export const MainMenu: React.FC<Props> = ({
                 className="btn-crimson flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#fff5e4] disabled:opacity-50"
               >
                 <DoorOpen className="h-4 w-4" />
-                Join Room
+                Odaya Katıl
               </button>
               <button
                 type="button"
@@ -213,13 +226,13 @@ export const MainMenu: React.FC<Props> = ({
                 className="btn-obsidian flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#f3dc8a] disabled:opacity-50"
               >
                 <Zap className="h-4 w-4" />
-                Quick Match
+                Hızlı Eşleş
               </button>
             </div>
           </div>
         </motion.div>
 
-        {/* Right: Featured Character Card */}
+        {/* Sağ: Seçili Karakter */}
         <motion.div
           initial={{ opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
@@ -228,7 +241,7 @@ export const MainMenu: React.FC<Props> = ({
         >
           <div className="casino-panel relative flex w-full max-w-sm flex-col items-center rounded-3xl p-6 text-center">
             <div className="mb-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#d4af37]/85">
-              Active Persona
+              Aktif Karakter
             </div>
 
             <CharacterAvatar
@@ -254,15 +267,14 @@ export const MainMenu: React.FC<Props> = ({
               className="btn-obsidian mt-5 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#f3dc8a]"
             >
               <Users className="h-4 w-4" />
-              Change Character (6)
+              Karakter Değiştir (6)
             </button>
           </div>
         </motion.div>
       </main>
 
-      {/* Subtle Footer */}
       <footer className="text-center text-[11px] tracking-wider text-[#9c8e7a]">
-        No real-money gambling · Purely social bluffing game · Real-time WebSocket multiplayer
+        Gerçek para içermez · Tamamen sanal fiş ve sosyal eğlence amaçlıdır · Gerçek zamanlı çok oyunculu
       </footer>
     </div>
   );

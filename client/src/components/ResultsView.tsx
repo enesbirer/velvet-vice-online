@@ -38,7 +38,7 @@ export const ResultsView: React.FC<Props> = ({
       >
         <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-[#f3dc8a]/50 bg-[#5e0d1e]/40 px-4 py-1 text-[11px] font-bold uppercase tracking-[0.22em] text-[#f3dc8a]">
           <Crown className="h-3.5 w-3.5" />
-          Last One Standing
+          Masada Kalan Son Oyuncu
         </div>
 
         {winner && (
@@ -53,7 +53,7 @@ export const ResultsView: React.FC<Props> = ({
               {winner.nickname}
             </h1>
             <p className="mt-1 text-xs uppercase tracking-[0.2em] text-[#d6c8b0]">
-              {CHARACTER_MAP[winner.characterId].name} · Wins Match #{state.matchNumber}
+              {CHARACTER_MAP[winner.characterId].name} · Maç #{state.matchNumber} Kazananı
             </p>
           </div>
         )}
@@ -63,11 +63,11 @@ export const ResultsView: React.FC<Props> = ({
           <table className="w-full min-w-[480px] text-left text-xs">
             <thead>
               <tr className="border-b border-[#d4af37]/20 text-[10px] uppercase tracking-widest text-[#d4af37]">
-                <th className="px-4 py-3">Player</th>
-                <th className="px-3 py-3 text-center">Successful Bluffs</th>
-                <th className="px-3 py-3 text-center">Caught Lies</th>
-                <th className="px-3 py-3 text-center">Failed Calls</th>
-                <th className="px-3 py-3 text-center">Strikes</th>
+                <th className="px-4 py-3">Oyuncu</th>
+                <th className="px-3 py-3 text-center">Başarılı Blöf</th>
+                <th className="px-3 py-3 text-center">Yakalanan Yalan</th>
+                <th className="px-3 py-3 text-center">Hatalı İtiraz</th>
+                <th className="px-3 py-3 text-center">Ceza</th>
               </tr>
             </thead>
             <tbody>
@@ -110,11 +110,11 @@ export const ResultsView: React.FC<Props> = ({
               className="btn-gold flex items-center gap-2 rounded-xl px-6 py-3 text-xs font-bold uppercase tracking-widest"
             >
               <RotateCcw className="h-4 w-4" />
-              Play Again
+              Tekrar Oyna
             </button>
           ) : (
             <div className="rounded-xl border border-[#d4af37]/25 bg-black/40 px-5 py-3 text-xs text-[#c7b89e]">
-              Waiting for host to restart…
+              Oda kurucusunun yeniden başlatması bekleniyor…
             </div>
           )}
 
@@ -124,7 +124,7 @@ export const ResultsView: React.FC<Props> = ({
             className="btn-obsidian flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest text-[#f3dc8a]"
           >
             <Users className="h-4 w-4" />
-            Return to Lobby
+            Lobiye Dön
           </button>
 
           <button
@@ -133,7 +133,7 @@ export const ResultsView: React.FC<Props> = ({
             className="btn-obsidian flex items-center gap-2 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest text-red-300"
           >
             <LogOut className="h-4 w-4" />
-            Leave Room
+            Odadan Ayrıl
           </button>
         </div>
       </motion.div>

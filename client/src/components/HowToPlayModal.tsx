@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Dices, ShieldAlert, Spade, Users, X } from 'lucide-react';
+import { Coins, Dices, Layers, ShieldAlert, Spade, X } from 'lucide-react';
 import { PlayingCard } from './PlayingCard';
 import { DieFace } from './DiceView';
 
@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
-  const [tab, setTab] = useState<'deck' | 'dice' | 'rooms'>('deck');
+  const [tab, setTab] = useState<'deck' | 'dice' | 'pisti' | 'blackjack'>('deck');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -20,7 +20,7 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
       >
         <div className="flex items-center justify-between border-b border-[#d4af37]/20 px-6 py-4">
           <h2 className="font-display text-xl font-bold tracking-[0.14em] text-gold-gradient">
-            HOUSE RULES
+            OYUN KURALLARI
           </h2>
           <button
             type="button"
@@ -31,17 +31,18 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
           </button>
         </div>
 
-        <div className="flex gap-2 border-b border-[#d4af37]/15 px-6 py-3">
+        <div className="flex flex-wrap gap-2 border-b border-[#d4af37]/15 px-6 py-3">
           {[
-            { id: 'deck', label: "Liar's Deck", icon: Spade },
-            { id: 'dice', label: "Liar's Dice", icon: Dices },
-            { id: 'rooms', label: 'Rooms & Strikes', icon: Users },
+            { id: 'deck', label: 'Yalancı Deste', icon: Spade },
+            { id: 'dice', label: 'Yalancı Zar', icon: Dices },
+            { id: 'pisti', label: 'Pişti', icon: Layers },
+            { id: 'blackjack', label: 'Blackjack (21)', icon: Coins },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id as 'deck' | 'dice' | 'rooms')}
-              className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              onClick={() => setTab(id as 'deck' | 'dice' | 'pisti' | 'blackjack')}
+              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 tab === id
                   ? 'bg-[#7d142a] text-[#fff3d6]'
                   : 'text-[#bfb19b] hover:bg-white/5 hover:text-white'
@@ -63,17 +64,15 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
                 <PlayingCard size="sm" card={{ id: 'ex3', rank: '7', suit: 'spades' }} highlight="invalid" />
               </div>
               <p>
-                A custom <strong className="text-[#f3dc8a]">54-card deck</strong> holds 4 Kings, 4
-                Queens, 4 Aces, 2 wild Jokers, and 40 bluff cards. Every active player starts with{' '}
-                <strong>5 cards</strong>.
+                Özel <strong className="text-[#f3dc8a]">54 kartlık destede</strong> 4 Papaz, 4 Kız,
+                4 As, 2 joker ve 40 blöf kartı bulunur. Her oyuncuya <strong>5 kart</strong> dağıtılır.
               </p>
               <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
-                <li>Each challenge cycle picks one target rank: <strong>King, Queen, or Ace</strong>.</li>
-                <li>On your turn, play <strong>1–3 cards face-down</strong> claiming they all match the target rank.</li>
-                <li>The next player may <strong>Accept &amp; Play</strong> their own cards, or press <strong>CHALLENGE</strong>.</li>
-                <li>If every revealed card matches the target rank or is a <strong>Joker</strong>, the claim was truthful and the <em>challenger</em> takes 1 strike.</li>
-                <li>If even one card does not match, the bluff is caught and the <em>bluffer</em> takes 1 strike.</li>
-                <li>Hands refill automatically from the draw pile. Discards are reshuffled safely without recycling the active claim.</li>
+                <li>Her tur bir hedef kart seçilir: <strong>Papaz (K), Kız (Q) veya As (A)</strong>.</li>
+                <li>Sıran geldiğinde <strong>1–3 kartı kapalı</strong> atıp hepsinin hedef kart olduğunu iddia edersin.</li>
+                <li>Sonraki oyuncu isterse kendi kartını oynayarak kabul eder, isterse <strong>İTİRAZ ET</strong> der.</li>
+                <li>Açılan tüm kartlar hedef kart veya <strong>Joker</strong> ise iddia doğrudur; itiraz eden 1 ceza alır.</li>
+                <li>Bir tane bile farklı kart varsa blöf yakalanır ve atan oyuncu 1 ceza alır.</li>
               </ul>
             </>
           )}
@@ -87,36 +86,55 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
                 <DieFace value={6} size="md" />
               </div>
               <p>
-                Every active player rolls <strong className="text-[#f3dc8a]">5 secret dice</strong>{' '}
-                under a velvet cup. You can only see your own dice until someone calls a challenge.
+                Her oyuncunun kabının altında <strong className="text-[#f3dc8a]">5 gizli zar</strong>{' '}
+                bulunur. <strong>Bir (1) zarları jokerdir</strong> ve diğer sayılar için sayılır.
               </p>
               <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
-                <li><strong>Ones (1) are wild</strong> and count toward bids on any other face (2–6).</li>
-                <li>On your turn, either <strong>Raise the Bid</strong> (higher quantity, or same quantity with higher face) or <strong>Challenge</strong> the current bid.</li>
-                <li>No passing is allowed.</li>
-                <li>When challenged, all active cups lift simultaneously. If the real count equals or beats the bid, the <em>challenger</em> takes 1 strike; otherwise the <em>bidder</em> takes 1 strike.</li>
+                <li>Sıran geldiğinde teklifi yükselt (daha yüksek adet veya aynı adette daha yüksek sayı) ya da <strong>İTİRAZ ET</strong>.</li>
+                <li>İtirazda tüm kaplar aynı anda açılır. Gerçek sayı teklifi karşılıyorsa itiraz eden, karşılamıyorsa teklif veren 1 ceza alır.</li>
               </ul>
             </>
           )}
 
-          {tab === 'rooms' && (
+          {tab === 'pisti' && (
             <>
-              <div className="flex items-start gap-3 rounded-2xl border border-[#d4af37]/25 bg-[#5e0d1e]/20 p-4">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#f3dc8a]" />
-                <div className="text-xs text-[#e0d4c0]">
-                  <strong>Server-Authoritative Fairness:</strong> Cards and dice are generated on
-                  the server with cryptographic randomness. Clients never receive opponents&apos;
-                  hidden hands or dice before a reveal.
-                </div>
-              </div>
+              <p>
+                Standart <strong className="text-[#f3dc8a]">52 kartlık deste</strong> (jokersiz) ile{' '}
+                <strong>2 kişi (bireysel)</strong> veya <strong>4 kişi (karşılıklı eşli takım)</strong> oynanır.
+                Hedef: <strong>101 puan</strong>.
+              </p>
               <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
-                <li>Create a <strong>Private Room</strong> and share the 6-character code or invitation link with 2–4 friends.</li>
-                <li>Use <strong>Quick Match</strong> to join an open public table automatically.</li>
-                <li>Default elimination is <strong>2 strikes</strong> (hosts can choose 2 or 3).</li>
-                <li>The last player standing wins the table. Disconnected players get a 90-second reconnection window.</li>
+                <li>Başlangıçta ortaya 4 kart konur (en üstteki açık) ve her oyuncuya 4 kart dağıtılır.</li>
+                <li>Yerdeki en üst kartla aynı değerde bir kart veya herhangi bir <strong>Vale (J)</strong> atarak ortadaki kartları toplarsın.</li>
+                <li>Yerde yalnızca 1 kart varken aynı değerdeki kartla alırsan <strong>Pişti (+10)</strong>, Vale ile Vale alırsan <strong>Vale Pişti (+20)</strong> sayılır.</li>
+                <li>Puanlama: Her As <strong>1</strong>, her Vale <strong>1</strong>, Sinek 2 <strong>2</strong>, Karo 10 <strong>3</strong>, en çok kart toplayan <strong>3</strong> puan.</li>
+                <li>Eller bittiğinde destede kart varsa yeniden 4&apos;er kart dağıtılır. El sonunda yerde kalan kartları son toplayan alır.</li>
               </ul>
             </>
           )}
+
+          {tab === 'blackjack' && (
+            <>
+              <p>
+                2–4 gerçek oyuncu otomatik <strong className="text-[#f3dc8a]">Krupiyeye (Dealer)</strong>{' '}
+                karşı <strong>yalnızca sanal fişlerle</strong> (başlangıç 1000, min bahis 10) oynar.
+              </p>
+              <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
+                <li>As 1 veya 11, J/Q/K 10, sayı kartları kendi değerindedir.</li>
+                <li>İlk iki kartta 21 doğal <strong>Blackjack</strong> sayılır ve <strong>3:2</strong> öder.</li>
+                <li>Hamleler: <strong>Hit</strong> (kart çek), <strong>Stand</strong> (dur), <strong>Double Down</strong> (bahsi 2x yapıp tek kart çek), <strong>Split</strong> (aynı değerde iki kartı iki ele böl; bölünen Aslara tek kart verilir).</li>
+                <li>Krupiye <strong>17 ve üzerinde (Soft 17 dahil)</strong> durur. Eşitlikte <strong>Push</strong> (bahis iade) uygulanır.</li>
+              </ul>
+            </>
+          )}
+
+          <div className="flex items-start gap-3 rounded-2xl border border-[#d4af37]/25 bg-[#5e0d1e]/20 p-3">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#f3dc8a]" />
+            <div className="text-[11px] text-[#e0d4c0]">
+              Tüm kart dağıtımı, zar atışı, puan ve sanal fiş hesaplamaları sunucu tarafında güvenli
+              rastgelelikle doğrulanır. Gerçek para veya bahis içermez.
+            </div>
+          </div>
         </div>
       </motion.div>
     </div>

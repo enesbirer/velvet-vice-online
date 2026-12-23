@@ -160,6 +160,39 @@ export function createSocketServer(io: VelvetIO): RoomManager {
       cb?.(res);
     });
 
+    socket.on('pisti:play_card', (payload, cb) => {
+      const res = manager.handlePistiPlay(
+        socket.id,
+        String(payload?.cardId ?? ''),
+        Number(payload?.turnSequence ?? -1),
+      );
+      cb?.(res);
+    });
+
+    socket.on('blackjack:place_bet', (payload, cb) => {
+      const res = manager.handleBlackjackBet(socket.id, Number(payload?.amount ?? 0));
+      cb?.(res);
+    });
+
+    socket.on('blackjack:action', (payload, cb) => {
+      const action = payload?.action;
+      if (action !== 'hit' && action !== 'stand' && action !== 'double' && action !== 'split') {
+        cb?.({ ok: false, error: 'Geçersiz hamle.' });
+        return;
+      }
+      const res = manager.handleBlackjackAction(
+        socket.id,
+        action,
+        Number(payload?.turnSequence ?? -1),
+      );
+      cb?.(res);
+    });
+
+    socket.on('blackjack:next_round', (cb) => {
+      const res = manager.handleBlackjackNextRound(socket.id);
+      cb?.(res);
+    });
+
     socket.on('disconnect', () => {
       manager.handleDisconnect(socket.id);
     });

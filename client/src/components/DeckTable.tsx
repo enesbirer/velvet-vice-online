@@ -67,7 +67,7 @@ export const DeckTable: React.FC<Props> = ({
         <div className="mb-3 flex items-center gap-3">
           <div className="flex items-center gap-2 rounded-full border border-[#d4af37]/50 bg-black/60 px-4 py-1.5 shadow-lg">
             <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#cbbba0]">
-              Target Rank
+              Hedef Kart
             </span>
             <span className="font-display text-lg font-black text-gold-gradient">
               {rankWord.toUpperCase()} ({deck.targetRank})
@@ -76,7 +76,7 @@ export const DeckTable: React.FC<Props> = ({
 
           <div className="hidden items-center gap-1.5 rounded-full border border-[#d4af37]/30 bg-black/50 px-3 py-1.5 text-[11px] text-[#d6c8b0] sm:flex">
             <Layers className="h-3.5 w-3.5 text-[#d4af37]" />
-            Draw: {deck.drawPileCount} · Discard: {deck.discardPileCount}
+            Çek: {deck.drawPileCount} · Iskarta: {deck.discardPileCount}
           </div>
         </div>
 
@@ -98,12 +98,12 @@ export const DeckTable: React.FC<Props> = ({
                 {deck.lastChallenge.wasBluff ? (
                   <>
                     <Skull className="h-5 w-5" />
-                    BLUFF CAUGHT!
+                    BLÖF YAKALANDI!
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="h-5 w-5" />
-                    TRUTHFUL CLAIM!
+                    DOĞRU İDDİA!
                   </>
                 )}
               </div>
@@ -132,12 +132,13 @@ export const DeckTable: React.FC<Props> = ({
                 <span className="font-semibold text-[#f3dc8a]">
                   {deck.lastChallenge.challengerName}
                 </span>{' '}
-                challenged{' '}
+                oyuncusu{' '}
                 <span className="font-semibold text-[#f3dc8a]">
                   {deck.lastChallenge.accusedName}
                 </span>{' '}
-                — <span className="font-bold text-red-300">{deck.lastChallenge.penalizedPlayerName}</span>{' '}
-                takes a strike!
+                iddiasına itiraz etti —{' '}
+                <span className="font-bold text-red-300">{deck.lastChallenge.penalizedPlayerName}</span>{' '}
+                1 ceza aldı!
               </div>
             </motion.div>
           ) : deck.currentClaim ? (
@@ -165,10 +166,9 @@ export const DeckTable: React.FC<Props> = ({
                 <span className="font-semibold text-[#f3dc8a]">
                   {deck.currentClaim.playerName}
                 </span>{' '}
-                claims:{' '}
+                iddiası:{' '}
                 <span className="font-display font-bold text-white">
-                  &ldquo;{deck.currentClaim.count} {rankWord}
-                  {deck.currentClaim.count === 1 ? '' : 's'}&rdquo;
+                  &ldquo;{deck.currentClaim.count} {rankWord}&rdquo;
                 </span>
               </div>
             </motion.div>
@@ -176,7 +176,7 @@ export const DeckTable: React.FC<Props> = ({
             <div className="flex flex-col items-center gap-2 text-center opacity-85">
               <Sparkles className="h-6 w-6 text-[#d4af37]/70" />
               <div className="font-serif-luxury text-lg italic text-[#e3d6c0]">
-                Table is clear — play 1 to 3 cards to open the bluff.
+                Masa boş — blöfü başlatmak için 1 ile 3 kart arası oyna.
               </div>
             </div>
           )}
@@ -188,7 +188,7 @@ export const DeckTable: React.FC<Props> = ({
         {/* Hand */}
         <div className="flex max-w-full flex-col items-center gap-1.5 sm:items-start">
           <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#cbbba0]">
-            Your Hand ({deck.myHand.length}) · {selectedIds.length}/3 Selected
+            Elin ({deck.myHand.length}) · {selectedIds.length}/3 Seçili
           </div>
           <div className="flex items-end justify-center gap-1.5 pt-3 sm:gap-2.5">
             {deck.myHand.map((card) => {
@@ -208,7 +208,7 @@ export const DeckTable: React.FC<Props> = ({
               );
             })}
             {deck.myHand.length === 0 && (
-              <div className="py-4 text-xs text-[#a5967e]">No cards in hand</div>
+              <div className="py-4 text-xs text-[#a5967e]">Elinde kart kalmadı</div>
             )}
           </div>
         </div>
@@ -222,8 +222,8 @@ export const DeckTable: React.FC<Props> = ({
             className="btn-gold flex-1 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest disabled:opacity-40 sm:w-48"
           >
             {selectedIds.length > 0
-              ? `Play ${selectedIds.length} ${rankWord}${selectedIds.length > 1 ? 's' : ''}`
-              : 'Select 1–3 Cards'}
+              ? `${selectedIds.length} ${rankWord} Oyna`
+              : '1–3 Kart Seç'}
           </button>
 
           <button
@@ -236,7 +236,7 @@ export const DeckTable: React.FC<Props> = ({
             className="btn-crimson flex flex-1 items-center justify-center gap-2 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest text-white disabled:opacity-35 sm:w-48"
           >
             <AlertTriangle className="h-4 w-4" />
-            Challenge!
+            İtiraz Et!
           </button>
         </div>
       </div>

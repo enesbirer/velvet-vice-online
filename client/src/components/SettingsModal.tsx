@@ -19,7 +19,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
       >
         <div className="flex items-center justify-between border-b border-[#d4af37]/20 pb-3">
           <h2 className="font-display text-xl font-bold tracking-[0.14em] text-gold-gradient">
-            SETTINGS
+            AYARLAR
           </h2>
           <button
             type="button"
@@ -39,7 +39,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
               ) : (
                 <Volume2 className="h-4 w-4 text-[#f3dc8a]" />
               )}
-              <span>Master Audio</span>
+              <span>Ana Ses</span>
             </div>
             <button
               type="button"
@@ -50,14 +50,14 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
                   : 'bg-emerald-900/60 text-emerald-200 border border-emerald-500/40'
               }`}
             >
-              {settings.muted ? 'Muted' : 'Active'}
+              {settings.muted ? 'Sessiz' : 'Açık'}
             </button>
           </div>
 
           {/* Music Volume */}
           <div>
             <div className="mb-1.5 flex justify-between text-xs text-[#cfc2ad]">
-              <span>Ambience / Music Volume</span>
+              <span>Ortam / Müzik Sesi</span>
               <span>{Math.round(settings.musicVolume * 100)}%</span>
             </div>
             <input
@@ -74,7 +74,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
           {/* SFX Volume */}
           <div>
             <div className="mb-1.5 flex justify-between text-xs text-[#cfc2ad]">
-              <span>Sound Effects Volume</span>
+              <span>Ses Efektleri</span>
               <span>{Math.round(settings.sfxVolume * 100)}%</span>
             </div>
             <input
@@ -91,8 +91,8 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
           {/* Ambient Glow */}
           <div className="flex items-center justify-between border-t border-[#d4af37]/15 pt-4">
             <div>
-              <div className="text-sm">Atmospheric Lighting</div>
-              <div className="text-[11px] text-[#9e907b]">Warm lamp rays &amp; floating dust motes</div>
+              <div className="text-sm">Atmosferik Işıklandırma</div>
+              <div className="text-[11px] text-[#9e907b]">Sıcak lamba ışığı ve toz tanecikleri</div>
             </div>
             <input
               type="checkbox"
@@ -105,8 +105,8 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
           {/* Reduced Motion */}
           <div className="flex items-center justify-between">
             <div>
-              <div className="text-sm">Reduce Motion</div>
-              <div className="text-[11px] text-[#9e907b]">Calmer transitions &amp; idle animations</div>
+              <div className="text-sm">Hareketleri Azalt</div>
+              <div className="text-[11px] text-[#9e907b]">Daha sakin geçişler ve bekleme animasyonları</div>
             </div>
             <input
               type="checkbox"
@@ -122,7 +122,7 @@ export const SettingsModal: React.FC<Props> = ({ settings, onChange, onClose }) 
           onClick={onClose}
           className="btn-gold mt-6 w-full rounded-xl py-2.5 text-xs font-bold uppercase tracking-widest"
         >
-          Done
+          Tamam
         </button>
       </motion.div>
     </div>

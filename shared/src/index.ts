@@ -2,7 +2,7 @@
 // VELVET VICE: THE LAST BLUFF — Shared Types & Constants
 // =============================================================================
 
-export type GameMode = 'deck' | 'dice';
+export type GameMode = 'deck' | 'dice' | 'pisti' | 'blackjack';
 
 export type CharacterId =
   | 'vesper'
@@ -38,68 +38,68 @@ export const CHARACTERS: CharacterProfile[] = [
   {
     id: 'vesper',
     name: 'Vesper Vale',
-    title: 'The Velvet Architect',
+    title: 'Kadife Mimar',
     description:
-      'Platinum blonde tactician in a tailored burgundy suit. Reads tells before you even realize you have them.',
+      'Bordo takım elbiseli platin sarışın stratejist. Açığınızı siz fark etmeden önce okur.',
     accentColor: '#9f1d35',
     secondaryColor: '#d4af37',
     signatureExpression: 'confident',
-    catchphrase: 'Tell me a lie worth remembering.',
+    catchphrase: 'Bana hatırlanmaya değer bir yalan söyle.',
   },
   {
     id: 'dante',
     name: 'Dante Cross',
-    title: 'The Midnight Auditor',
+    title: 'Gece Yarısı Denetçisi',
     description:
-      'Slicked-back charm and a razor-sharp pinstripe suit. Calm under fire and lethal on the final call.',
+      'Geriye taranmış saçlar ve keskin çizgili takım elbise. Baskı altında sakin, son hamlede acımasız.',
     accentColor: '#c0c7d1',
     secondaryColor: '#1f2937',
     signatureExpression: 'confident',
-    catchphrase: 'Odds never lie. People always do.',
+    catchphrase: 'Olasılıklar asla yalan söylemez. İnsanlar hep söyler.',
   },
   {
     id: 'ruby',
     name: 'Ruby Knox',
-    title: 'The Crimson Spark',
+    title: 'Kızıl Kıvılcım',
     description:
-      'Short crimson hair, black leather jacket, and zero hesitation. Thrives when the table loses its nerve.',
+      'Kısa kızıl saçlar, siyah deri ceket ve sıfır tereddüt. Masa gerildiğinde parlar.',
     accentColor: '#e11d48',
     secondaryColor: '#27272a',
     signatureExpression: 'laughing',
-    catchphrase: 'Call it, darling. Let’s watch it burn.',
+    catchphrase: 'İtiraz et tatlım. Bakalım neler yanacak.',
   },
   {
     id: 'viktor',
     name: 'Viktor Rook',
-    title: 'The Iron Ledger',
+    title: 'Demir Defter',
     description:
-      'Imposing frame in dark emerald formalwear. Few words, heavier stares, and ironclad patience.',
+      'Koyu zümrüt takım elbise içinde heybetli duruş. Az söz, ağır bakışlar ve çelik gibi sabır.',
     accentColor: '#10b981',
     secondaryColor: '#064e3b',
     signatureExpression: 'angry',
-    catchphrase: 'Play the table. Not your nerves.',
+    catchphrase: 'Masayı oyna, sinirlerini değil.',
   },
   {
     id: 'celeste',
     name: 'Celeste Noir',
-    title: 'The Emerald Phantom',
+    title: 'Zümrüt Hayalet',
     description:
-      'Draped in emerald velvet and antique gold. Silent, observant, and impossible to corner.',
+      'Zümrüt kadife elbise ve antik altın takılar. Sessiz, gözlemci ve köşeye sıkıştırılması imkânsız.',
     accentColor: '#059669',
     secondaryColor: '#e6c25b',
     signatureExpression: 'confident',
-    catchphrase: 'A pretty bluff still cracks in the light.',
+    catchphrase: 'Güzel bir blöf bile ışıkta çatlar.',
   },
   {
     id: 'nico',
     name: 'Nico Bell',
-    title: 'The Quick Deal',
+    title: 'Hızlı El',
     description:
-      'Curly dark hair, blue waistcoat, and rolled-up sleeves. Innocent smile hiding lightning-fast instincts.',
+      'Kıvırcık koyu saçlar, mavi yelek ve kıvrılmış kollar. Masum gülüşünün ardında şimşek gibi içgüdüler.',
     accentColor: '#3b82f6',
     secondaryColor: '#1e3a8a',
     signatureExpression: 'idle',
-    catchphrase: 'Who, me? I wouldn’t dare.',
+    catchphrase: 'Kim, ben mi? Asla yapmam.',
   },
 ];
 
@@ -197,6 +197,111 @@ export interface DicePublicState {
 }
 
 // -----------------------------------------------------------------------------
+// Pişti Mode Types
+// -----------------------------------------------------------------------------
+
+export interface PistiScoreBreakdown {
+  aces: number;
+  jacks: number;
+  clubTwo: number;      // 2 puan (Sinek 2)
+  diamondTen: number;   // 3 puan (Karo 10)
+  mostCards: number;    // 3 puan (en çok kart)
+  normalPisti: number;  // 10 * adet
+  jackPisti: number;    // 20 * adet
+  cardCount: number;
+  roundTotal: number;
+  matchTotal: number;
+}
+
+export interface PistiSideView {
+  id: string; // playerId (2P) or 'team_0' / 'team_1' (4P)
+  label: string;
+  memberIds: string[];
+  capturedCount: number;
+  pistiCount: number;
+  jackPistiCount: number;
+  matchScore: number;
+  lastRoundScore: PistiScoreBreakdown | null;
+}
+
+export interface PistiLastCapture {
+  playerId: string;
+  playerName: string;
+  sideId: string;
+  cardsCaptured: number;
+  triggerCard: Card;
+  isPisti: boolean;
+  isJackPisti: boolean;
+  timestamp: number;
+}
+
+export interface PistiPublicState {
+  roundNumber: number;
+  targetScore: number; // default 101
+  isTeamMode: boolean; // true for 4 players
+  deckCount: number;
+  centerPileCount: number;
+  centerTopCard: Card | null;
+  lastCapturerId: string | null;
+  lastCapture: PistiLastCapture | null;
+  handCounts: Record<string, number>;
+  myHand: Card[]; // ONLY populated for the receiving player
+  sides: PistiSideView[];
+  winningSideId: string | null;
+}
+
+// -----------------------------------------------------------------------------
+// Blackjack (21) Mode Types
+// -----------------------------------------------------------------------------
+
+export type BlackjackPhase = 'betting' | 'playing' | 'dealer' | 'round_over';
+export type BlackjackAction = 'hit' | 'stand' | 'double' | 'split';
+export type BlackjackHandOutcome = 'pending' | 'blackjack' | 'win' | 'lose' | 'push' | 'bust';
+
+export interface BlackjackHandView {
+  id: string;
+  cards: Card[];
+  value: number;
+  isSoft: boolean;
+  bet: number;
+  isStanding: boolean;
+  isBust: boolean;
+  isBlackjack: boolean;
+  isDoubled: boolean;
+  isSplitAce: boolean;
+  outcome: BlackjackHandOutcome;
+  payout: number; // total returned to balance (0 on loss, bet on push, 2x on win, 2.5x on BJ)
+}
+
+export interface BlackjackPlayerView {
+  playerId: string;
+  chips: number;
+  bet: number; // initial/current round bet selected
+  hasPlacedBet: boolean;
+  hands: BlackjackHandView[];
+  activeHandIndex: number;
+  roundNet: number;
+}
+
+export interface BlackjackPublicState {
+  roundNumber: number;
+  bjPhase: BlackjackPhase;
+  minBet: number; // 10
+  shoeRemaining: number;
+  dealerCards: Card[]; // second card hidden while dealerHoleHidden is true
+  dealerHoleHidden: boolean;
+  dealerValue: number; // visible value when hole card hidden, full value after reveal
+  dealerIsBust: boolean;
+  players: Record<string, BlackjackPlayerView>;
+  activePlayerId: string | null;
+  activeHandIndex: number;
+  canHit: boolean;
+  canStand: boolean;
+  canDouble: boolean;
+  canSplit: boolean;
+}
+
+// -----------------------------------------------------------------------------
 // Room, Player & Match Types
 // -----------------------------------------------------------------------------
 
@@ -252,6 +357,8 @@ export interface GamePublicState {
   winnerId: string | null;
   deck: DeckPublicState | null;
   dice: DicePublicState | null;
+  pisti: PistiPublicState | null;
+  blackjack: BlackjackPublicState | null;
   log: MatchLogEntry[];
   revealEndsAt: number | null;
   createdAt: number;
@@ -283,9 +390,9 @@ export const DEFAULT_ROOM_SETTINGS: RoomSettings = {
 };
 
 export const TARGET_RANK_LABELS: Record<TargetRank, string> = {
-  K: 'King',
-  Q: 'Queen',
-  A: 'Ace',
+  K: 'Papaz',
+  Q: 'Kız',
+  A: 'As',
 };
 
 /**
@@ -311,9 +418,9 @@ export function isValidHigherBid(
 }
 
 export function formatBidLabel(quantity: number, face: number): string {
-  const names = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+  const names = ['', 'Bir', 'İki', 'Üç', 'Dört', 'Beş', 'Altı'];
   const word = names[face] ?? String(face);
-  return `${quantity}× ${word}${quantity === 1 ? '' : 's'}`;
+  return `${quantity}× ${word}`;
 }
 
 export function sanitizeNickname(raw: string): string {
@@ -329,7 +436,21 @@ export interface ServerToClientEvents {
   'room:state': (state: GamePublicState) => void;
   'room:closed': (reason: string) => void;
   'game:event': (event: {
-    type: 'card_played' | 'challenge_started' | 'challenge_resolved' | 'dice_rolled' | 'bid_placed' | 'player_eliminated' | 'match_started' | 'match_finished' | 'turn_timeout';
+    type:
+      | 'card_played'
+      | 'challenge_started'
+      | 'challenge_resolved'
+      | 'dice_rolled'
+      | 'bid_placed'
+      | 'player_eliminated'
+      | 'match_started'
+      | 'match_finished'
+      | 'turn_timeout'
+      | 'pisti_capture'
+      | 'pisti_round_end'
+      | 'blackjack_bet'
+      | 'blackjack_action'
+      | 'blackjack_round_end';
     payload?: Record<string, unknown>;
   }) => void;
   'system:error': (message: string) => void;
@@ -383,4 +504,17 @@ export interface ClientToServerEvents {
     payload: { turnSequence: number },
     cb?: (res: AckResult) => void,
   ) => void;
+  'pisti:play_card': (
+    payload: { cardId: string; turnSequence: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
+  'blackjack:place_bet': (
+    payload: { amount: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
+  'blackjack:action': (
+    payload: { action: BlackjackAction; turnSequence: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
+  'blackjack:next_round': (cb?: (res: AckResult) => void) => void;
 }

@@ -183,6 +183,19 @@ export function App() {
           }
           break;
         }
+        case 'pisti_capture':
+          if (evt.payload?.isPisti || evt.payload?.isJackPisti) {
+            audio.revealTruth();
+          } else {
+            audio.cardPlace();
+          }
+          break;
+        case 'blackjack_bet':
+          audio.chipClink();
+          break;
+        case 'blackjack_round_end':
+          audio.revealTruth();
+          break;
         default:
           break;
       }
@@ -210,7 +223,7 @@ export function App() {
   const ensureNickname = (): string | null => {
     const trimmed = nickname.trim();
     if (trimmed.length < 2) {
-      setError('Please enter a nickname (at least 2 characters).');
+      setError('Lütfen en az 2 karakterli bir takma ad girin.');
       return null;
     }
     return trimmed;
@@ -431,9 +444,37 @@ export function App() {
               'dice:challenge',
               { turnSequence: roomState.turnSequence },
               (res) => {
-                if (res && !res.ok) setError(res.error || 'Cannot challenge now.');
+                if (res && !res.ok) setError(res.error || 'Şu anda itiraz edilemez.');
               },
             );
+          }}
+          onPistiPlay={(cardId) => {
+            getSocket().emit(
+              'pisti:play_card',
+              { cardId, turnSequence: roomState.turnSequence },
+              (res) => {
+                if (res && !res.ok) setError(res.error || 'Geçersiz kart hamlesi.');
+              },
+            );
+          }}
+          onBlackjackBet={(amount) => {
+            getSocket().emit('blackjack:place_bet', { amount }, (res) => {
+              if (res && !res.ok) setError(res.error || 'Bahis konulamadı.');
+            });
+          }}
+          onBlackjackAction={(action) => {
+            getSocket().emit(
+              'blackjack:action',
+              { action, turnSequence: roomState.turnSequence },
+              (res) => {
+                if (res && !res.ok) setError(res.error || 'Geçersiz hamle.');
+              },
+            );
+          }}
+          onBlackjackNextRound={() => {
+            getSocket().emit('blackjack:next_round', (res) => {
+              if (res && !res.ok) setError(res.error || 'Yeni el başlatılamadı.');
+            });
           }}
           error={error}
         />

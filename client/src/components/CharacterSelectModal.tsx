@@ -45,10 +45,10 @@ export const CharacterSelectModal: React.FC<Props> = ({
         <div className="flex items-center justify-between border-b border-[#d4af37]/20 px-6 py-4">
           <div>
             <h2 className="font-display text-xl font-bold tracking-[0.14em] text-gold-gradient">
-              SELECT YOUR PERSONA
+              KARAKTER SEÇİMİ
             </h2>
             <p className="text-xs text-[#c2b59f]">
-              Choose one of six original Velvet Vice regulars.
+              Altı özgün Velvet Vice karakterinden birini seç.
             </p>
           </div>
           <button
@@ -90,7 +90,7 @@ export const CharacterSelectModal: React.FC<Props> = ({
                     {char.name}
                   </div>
                   <div className="text-[10px] uppercase tracking-wider text-[#d4af37]/85">
-                    {taken ? 'Taken' : char.title}
+                    {taken ? 'Alındı' : char.title}
                   </div>
                 </button>
               );
@@ -120,7 +120,7 @@ export const CharacterSelectModal: React.FC<Props> = ({
               {/* Expression tester */}
               <div className="mt-4">
                 <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-widest text-[#b5a58d]">
-                  Preview Expression
+                  İfade Önizleme
                 </div>
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {EXPRESSIONS.map((expr) => (
@@ -150,7 +150,7 @@ export const CharacterSelectModal: React.FC<Props> = ({
               }}
               className="btn-gold mt-5 w-full rounded-xl py-3 text-xs font-bold uppercase tracking-widest disabled:opacity-40"
             >
-              {isTaken ? 'Already Selected' : `Play as ${activeChar.name}`}
+              {isTaken ? 'Başkası Tarafından Seçildi' : `${activeChar.name} Olarak Oyna`}
             </button>
           </div>
         </div>

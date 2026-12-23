@@ -64,12 +64,12 @@ export const DiceTable: React.FC<Props> = ({
         <div className="mb-3 flex flex-wrap items-center justify-center gap-2.5">
           <div className="flex items-center gap-2 rounded-full border border-[#d4af37]/45 bg-black/60 px-4 py-1.5 text-xs">
             <Dices className="h-4 w-4 text-[#f3dc8a]" />
-            <span className="text-[#cbbba0]">Round #{dice.roundNumber}</span>
+            <span className="text-[#cbbba0]">Tur #{dice.roundNumber}</span>
             <span className="text-[#d4af37]">•</span>
-            <span className="font-semibold text-white">{dice.totalDiceInPlay} Dice in Play</span>
+            <span className="font-semibold text-white">Masada {dice.totalDiceInPlay} Zar</span>
           </div>
           <div className="rounded-full border border-[#f3dc8a]/35 bg-[#3a121b]/60 px-3 py-1.5 text-[11px] font-semibold text-[#f3dc8a]">
-            ★ Ones (1) Are Wild
+            ★ Birler (1) Jokerdir
           </div>
         </div>
 
@@ -90,12 +90,12 @@ export const DiceTable: React.FC<Props> = ({
                 {dice.lastChallenge.wasValid ? (
                   <>
                     <CheckCircle2 className="h-5 w-5" />
-                    BID HELD! ({dice.lastChallenge.actualCount} found)
+                    TEKLİF TUTTU! ({dice.lastChallenge.actualCount} adet)
                   </>
                 ) : (
                   <>
                     <Skull className="h-5 w-5" />
-                    OVERBID! (Only {dice.lastChallenge.actualCount} found)
+                    AŞIRI TEKLİF! (Yalnızca {dice.lastChallenge.actualCount} adet)
                   </>
                 )}
               </div>
@@ -134,12 +134,12 @@ export const DiceTable: React.FC<Props> = ({
               </div>
 
               <div className="text-center text-xs text-[#e5d8c2]">
-                Bid was{' '}
+                Teklif:{' '}
                 <strong className="text-[#f3dc8a]">
                   {formatBidLabel(dice.lastChallenge.bid.quantity, dice.lastChallenge.bid.face)}
                 </strong>{' '}
                 — <strong className="text-red-300">{dice.lastChallenge.penalizedPlayerName}</strong>{' '}
-                takes a strike!
+                1 ceza aldı!
               </div>
             </motion.div>
           ) : dice.currentBid ? (
@@ -150,7 +150,7 @@ export const DiceTable: React.FC<Props> = ({
               className="flex flex-col items-center gap-2 rounded-2xl border border-[#d4af37]/45 bg-black/65 px-7 py-5 text-center shadow-xl"
             >
               <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#cbbba0]">
-                Current Bid by <span className="text-[#f3dc8a]">{dice.currentBid.playerName}</span>
+                Güncel Teklif — <span className="text-[#f3dc8a]">{dice.currentBid.playerName}</span>
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-display text-4xl font-black text-gold-gradient">
@@ -161,7 +161,7 @@ export const DiceTable: React.FC<Props> = ({
             </motion.div>
           ) : (
             <div className="font-serif-luxury text-lg italic text-[#e3d6c0]/85">
-              Place the opening bid to begin the round.
+              Turu başlatmak için ilk teklifi ver.
             </div>
           )}
         </AnimatePresence>
@@ -172,7 +172,7 @@ export const DiceTable: React.FC<Props> = ({
         {/* My Dice */}
         <div className="flex flex-col items-center gap-1.5 sm:items-start">
           <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#cbbba0]">
-            Your Secret Dice
+            Gizli Zarların
           </div>
           <div className="flex items-center gap-2">
             {dice.myDice.map((v, i) => (
@@ -242,7 +242,7 @@ export const DiceTable: React.FC<Props> = ({
               }}
               className="btn-gold flex-1 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest disabled:opacity-35"
             >
-              Bid {quantity}×{face}
+              Teklif {quantity}×{face}
             </button>
 
             <button
@@ -255,7 +255,7 @@ export const DiceTable: React.FC<Props> = ({
               className="btn-crimson flex flex-1 items-center justify-center gap-1.5 rounded-xl px-5 py-3 text-xs font-bold uppercase tracking-widest text-white disabled:opacity-35"
             >
               <AlertTriangle className="h-4 w-4" />
-              Challenge!
+              İtiraz Et!
             </button>
           </div>
         </div>
