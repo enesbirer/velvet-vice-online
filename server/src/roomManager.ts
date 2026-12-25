@@ -153,6 +153,8 @@ export type RoomBroadcaster = {
 export class RoomManager {
   private rooms = new Map<string, Room>();
   private socketToRoom = new Map<string, { roomCode: string; playerId: string }>();
+  private matchmakingQueue = new Map<string, { socketId: string; gameMode: GameMode; joinedAt: number }>();
+  private matchmakingInFlight = new Set<string>();
   private broadcaster: RoomBroadcaster;
 
   constructor(broadcaster: RoomBroadcaster) {
@@ -196,6 +198,23 @@ export class RoomManager {
     }
     this.rooms.clear();
     this.socketToRoom.clear();
+    this.matchmakingQueue.clear();
+    this.matchmakingInFlight.clear();
+  }
+
+  getMatchmakingQueueSize(gameMode?: GameMode): number {
+    if (!gameMode) return this.matchmakingQueue.size;
+    let count = 0;
+    for (const entry of this.matchmakingQueue.values()) {
+      if (entry.gameMode === gameMode) count += 1;
+    }
+    return count;
+  }
+
+  cancelMatchmaking(socketId: string): boolean {
+    const existed = this.matchmakingQueue.delete(socketId);
+    this.matchmakingInFlight.delete(socketId);
+    return existed;
   }
 
   private createUniqueRoomCode(): string {
@@ -451,34 +470,81 @@ export class RoomManager {
     characterIdRaw: CharacterId,
     gameMode: GameMode,
   ): { ok: true; session: ClientSessionInfo; room: Room; joinedExisting: boolean } | { ok: false; error: string } {
-    const candidate = Array.from(this.rooms.values()).find(
-      (r) =>
-        r.settings.isPublic &&
-        r.settings.gameMode === gameMode &&
-        r.phase === 'lobby' &&
-        r.players.length < r.settings.maxPlayers,
-    );
+    // Aynı soketin art arda hızlı eşleşmeye basmasını engelle
+    if (this.matchmakingInFlight.has(socketId)) {
+      return { ok: false, error: 'Zaten bir eşleşme aranıyor.' };
+    }
 
-    if (candidate) {
-      const joined = this.joinRoom(socketId, candidate.code, nicknameRaw, characterIdRaw);
-      if (joined.ok) {
-        return { ...joined, joinedExisting: true };
+    // Zaten aynı oyun modunda açık bir lobideyse aynı oturumu güvenle döndür (çift ekleme olmaz)
+    const existingCtx = this.getSocketContext(socketId);
+    if (
+      existingCtx &&
+      existingCtx.room.phase === 'lobby' &&
+      existingCtx.room.settings.isPublic &&
+      existingCtx.room.settings.gameMode === gameMode
+    ) {
+      return {
+        ok: true,
+        session: {
+          playerId: existingCtx.player.id,
+          reconnectToken: existingCtx.player.reconnectToken,
+          roomCode: existingCtx.room.code,
+        },
+        room: existingCtx.room,
+        joinedExisting: true,
+      };
+    }
+
+    this.matchmakingInFlight.add(socketId);
+    this.matchmakingQueue.set(socketId, { socketId, gameMode, joinedAt: Date.now() });
+
+    try {
+      // Mevcut açık, lobby aşamasındaki ve boş yeri olan lobileri sırayla dene; dolu odalara asla ekleme.
+      const candidates = Array.from(this.rooms.values()).filter(
+        (r) =>
+          r.settings.isPublic &&
+          r.settings.gameMode === gameMode &&
+          r.phase === 'lobby' &&
+          r.players.length < r.settings.maxPlayers,
+      );
+
+      for (const candidate of candidates) {
+        const joined = this.joinRoom(socketId, candidate.code, nicknameRaw, characterIdRaw);
+        if (joined.ok) {
+          this.matchmakingQueue.delete(socketId);
+          return { ...joined, joinedExisting: true };
+        }
+        // Takma ad hatası gibi kullanıcı kaynaklı hatalarda doğrudan dön; oda dolduysa diğerine / yeni lobiye geç
+        if (
+          joined.error &&
+          !joined.error.toLowerCase().includes('full') &&
+          !joined.error.toLowerCase().includes('begun') &&
+          !joined.error.toLowerCase().includes('not found')
+        ) {
+          this.matchmakingQueue.delete(socketId);
+          return joined;
+        }
       }
-      return joined;
-    }
 
-    const created = this.createRoom(socketId, nicknameRaw, characterIdRaw, {
-      gameMode,
-      isPublic: true,
-      maxPlayers: 4,
-    });
-    if (created.ok) {
-      return { ...created, joinedExisting: false };
+      // Uygun açık oda yoksa yeni bir hızlı eşleşme lobisi oluştur ve bu kullanıcıyı kurucu (host) yap.
+      const created = this.createRoom(socketId, nicknameRaw, characterIdRaw, {
+        gameMode,
+        isPublic: true,
+        maxPlayers: 4,
+      });
+      this.matchmakingQueue.delete(socketId);
+      if (created.ok) {
+        return { ...created, joinedExisting: false };
+      }
+      return created;
+    } finally {
+      this.matchmakingInFlight.delete(socketId);
     }
-    return created;
   }
 
   handleDisconnect(socketId: string): void {
+    // Eşleşme ararken bağlantısı kesilen kullanıcıyı kuyruktan temizle
+    this.cancelMatchmaking(socketId);
     const ctx = this.getSocketContext(socketId);
     if (!ctx) return;
     const { room, player } = ctx;

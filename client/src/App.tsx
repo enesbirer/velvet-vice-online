@@ -44,6 +44,9 @@ export function App() {
   const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [matchmakingStatus, setMatchmakingStatus] = useState<
+    'idle' | 'searching' | 'found' | 'joining' | 'cancelled' | 'error'
+  >('idle');
 
   const [showCharacters, setShowCharacters] = useState(false);
   const [showJoin, setShowJoin] = useState(false);
@@ -212,11 +215,18 @@ export function App() {
       }
     };
 
+    const onMatchmakingStatus = (status: { searching: boolean }) => {
+      if (status.searching) {
+        setMatchmakingStatus('searching');
+      }
+    };
+
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('room:state', onRoomState);
     socket.on('room:closed', onRoomClosed);
     socket.on('game:event', onGameEvent);
+    socket.on('matchmaking:status', onMatchmakingStatus);
 
     if (socket.connected) {
       onConnect();
@@ -228,6 +238,7 @@ export function App() {
       socket.off('room:state', onRoomState);
       socket.off('room:closed', onRoomClosed);
       socket.off('game:event', onGameEvent);
+      socket.off('matchmaking:status', onMatchmakingStatus);
     };
   }, []);
 
@@ -293,25 +304,44 @@ export function App() {
 
   const handleQuickMatch = () => {
     audio.click();
+    if (matchmakingStatus === 'searching' || matchmakingStatus === 'joining') return;
     const nick = ensureNickname();
     if (!nick) return;
+    if (!socketConnected) {
+      setMatchmakingStatus('error');
+      setError('Bağlantı sorunu oluştu.');
+      return;
+    }
     setBusy(true);
     setError(null);
+    setMatchmakingStatus('searching');
     getSocket().emit(
       'matchmaking:join',
       { nickname: nick, characterId, gameMode: preferredMode },
       (res) => {
         setBusy(false);
         if (!res.ok || !res.data?.roomCode) {
-          setError(res.error || 'Quick match failed.');
+          setMatchmakingStatus('error');
+          setError(res.error || 'Bağlantı sorunu oluştu.');
           return;
         }
+        setMatchmakingStatus('found');
+        setTimeout(() => setMatchmakingStatus('joining'), 180);
         if (res.data.session) {
           setMyPlayerId(res.data.session.playerId);
           saveSession(res.data.session);
         }
+        setTimeout(() => setMatchmakingStatus('idle'), 700);
       },
     );
+  };
+
+  const handleCancelMatchmaking = () => {
+    audio.click();
+    getSocket().emit('matchmaking:leave');
+    setBusy(false);
+    setMatchmakingStatus('cancelled');
+    setTimeout(() => setMatchmakingStatus('idle'), 2200);
   };
 
   // Capture playerId after Quick Match if not yet set
@@ -550,6 +580,35 @@ export function App() {
           onChange={updateSettings}
           onClose={() => setShowSettings(false)}
         />
+      )}
+
+      {/* Hızlı Eşleşme Durum Bildirimi */}
+      {matchmakingStatus !== 'idle' && !roomState && (
+        <div className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#d4af37]/50 bg-[#160f13]/95 px-5 py-2.5 text-xs text-[#f3e6cf] shadow-[0_12px_36px_rgba(0,0,0,0.85)] backdrop-blur">
+          {(matchmakingStatus === 'searching' || matchmakingStatus === 'joining') && (
+            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#f3dc8a] border-t-transparent" />
+          )}
+          <span className="font-semibold">
+            {matchmakingStatus === 'searching'
+              ? 'Oyuncular aranıyor…'
+              : matchmakingStatus === 'found'
+                ? 'Eşleşme bulundu!'
+                : matchmakingStatus === 'joining'
+                  ? 'Lobiye katılıyorsun…'
+                  : matchmakingStatus === 'cancelled'
+                    ? 'Eşleşme iptal edildi.'
+                    : 'Bağlantı sorunu oluştu.'}
+          </span>
+          {(matchmakingStatus === 'searching' || matchmakingStatus === 'joining') && (
+            <button
+              type="button"
+              onClick={handleCancelMatchmaking}
+              className="rounded-full border border-red-400/50 bg-red-950/60 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-red-200 hover:bg-red-900/70"
+            >
+              İptal Et
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

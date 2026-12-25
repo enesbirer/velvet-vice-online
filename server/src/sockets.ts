@@ -107,7 +107,20 @@ export function createSocketServer(io: VelvetIO): RoomManager {
     });
 
     socket.on('matchmaking:join', (payload, cb) => {
-      const mode = payload?.gameMode === 'dice' ? 'dice' : 'deck';
+      const rawMode = payload?.gameMode;
+      const mode =
+        rawMode === 'dice' ||
+        rawMode === 'pisti' ||
+        rawMode === 'blackjack' ||
+        rawMode === 'poker' ||
+        rawMode === 'bluff'
+          ? rawMode
+          : 'deck';
+      socket.emit('matchmaking:status', {
+        searching: true,
+        mode,
+        playersWaiting: manager.getMatchmakingQueueSize(mode) + 1,
+      });
       const res = manager.findOrCreatePublicRoom(
         socket.id,
         payload?.nickname ?? '',
@@ -115,10 +128,12 @@ export function createSocketServer(io: VelvetIO): RoomManager {
         mode,
       );
       if (!res.ok) {
+        socket.emit('matchmaking:status', { searching: false, mode });
         cb?.({ ok: false, error: res.error });
         return;
       }
       socket.join(res.room.code);
+      socket.emit('matchmaking:status', { searching: false, mode });
       cb?.({
         ok: true,
         data: { roomCode: res.room.code, searching: false, session: res.session },
@@ -126,6 +141,8 @@ export function createSocketServer(io: VelvetIO): RoomManager {
     });
 
     socket.on('matchmaking:leave', (cb) => {
+      manager.cancelMatchmaking(socket.id);
+      socket.emit('matchmaking:status', { searching: false });
       cb?.({ ok: true });
     });
 
