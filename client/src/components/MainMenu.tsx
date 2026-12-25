@@ -58,6 +58,16 @@ const MODE_OPTIONS: Array<{ id: GameMode; label: string; activeCls: string }> = 
     label: 'Blackjack (21)',
     activeCls: 'bg-[#1e3a5f] text-[#e0f2fe] shadow-[0_0_12px_rgba(59,130,246,0.4)]',
   },
+  {
+    id: 'poker',
+    label: 'Poker (Hold\'em)',
+    activeCls: 'bg-[#3b1d5e] text-[#f3e8ff] shadow-[0_0_12px_rgba(168,85,247,0.4)]',
+  },
+  {
+    id: 'bluff',
+    label: 'Blöf',
+    activeCls: 'bg-[#5f1d28] text-[#ffe4e6] shadow-[0_0_12px_rgba(225,29,72,0.4)]',
+  },
 ];
 
 export const MainMenu: React.FC<Props> = ({

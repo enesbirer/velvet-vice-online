@@ -35,6 +35,8 @@ const MODE_LABELS: Record<GameMode, string> = {
   dice: 'Yalancı Zar',
   pisti: 'Pişti',
   blackjack: 'Blackjack (21)',
+  poker: 'Poker',
+  bluff: 'Blöf',
 };
 
 export const LobbyView: React.FC<Props> = ({
@@ -237,7 +239,7 @@ export const LobbyView: React.FC<Props> = ({
               Oyun Modu
             </div>
             <div className="grid grid-cols-2 gap-1.5">
-              {(['deck', 'dice', 'pisti', 'blackjack'] as const).map((m) => (
+              {(['deck', 'dice', 'pisti', 'blackjack', 'poker', 'bluff'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"

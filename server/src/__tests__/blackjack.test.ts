@@ -8,6 +8,7 @@ import {
   performBlackjackAction,
   placeBlackjackBet,
   runDealerAndSettle,
+  startNextBlackjackRound,
   toBlackjackPublicState,
 } from '../blackjackEngine';
 
@@ -61,6 +62,7 @@ test('Blackjack 3:2 doğal Blackjack, Push, Bust ve Dealer Soft 17 durma kuralı
     chips: 900,
     bet: 100,
     hasPlacedBet: true,
+    isEliminated: false,
     hands: [
       {
         id: 'h1',
@@ -88,6 +90,7 @@ test('Blackjack 3:2 doğal Blackjack, Push, Bust ve Dealer Soft 17 durma kuralı
     chips: 900,
     bet: 100,
     hasPlacedBet: true,
+    isEliminated: false,
     hands: [
       {
         id: 'h2',
@@ -115,6 +118,7 @@ test('Blackjack 3:2 doğal Blackjack, Push, Bust ve Dealer Soft 17 durma kuralı
     chips: 900,
     bet: 100,
     hasPlacedBet: true,
+    isEliminated: false,
     hands: [
       {
         id: 'h3',
@@ -169,6 +173,7 @@ test('Blackjack Split (As bölme dahil) ve sırası olmayan hamle engelleme', ()
     chips: 900,
     bet: 100,
     hasPlacedBet: true,
+    isEliminated: false,
     hands: [
       {
         id: 'hs1',
@@ -196,6 +201,7 @@ test('Blackjack Split (As bölme dahil) ve sırası olmayan hamle engelleme', ()
     chips: 900,
     bet: 100,
     hasPlacedBet: true,
+    isEliminated: false,
     hands: [
       {
         id: 'hp2',
@@ -231,4 +237,27 @@ test('Blackjack Split (As bölme dahil) ve sırası olmayan hamle engelleme', ()
   assert.equal(state.players.p1.hands[0].isStanding, true);
   assert.equal(state.players.p1.hands[1].isStanding, true);
   assert.equal(state.activePlayerId, 'p2');
+});
+
+test('Blackjack 1000 fiş bahis ve sıfır bakiyede kalıcı elenme (bedava fiş verilmez)', () => {
+  const state = createBlackjackState(['p1', 'p2']);
+  // p1 tüm 1000 fişiyle bahis koyabilir
+  assert.equal(placeBlackjackBet(state, 'p1', 1000).ok, true);
+  assert.equal(state.players.p1.chips, 0);
+  assert.equal(placeBlackjackBet(state, 'p2', 50).ok, true);
+
+  // p1 elini kaybetmiş gibi sonuçlandır
+  state.players.p1.hands[0].isBust = true;
+  runDealerAndSettle(state);
+  assert.equal(state.players.p1.chips, 0);
+  assert.equal(state.players.p1.isEliminated, true);
+
+  // Yeni el başladığında p1'e otomatik 1000 fiş VERİLMEZ
+  const next = startNextBlackjackRound(state);
+  assert.equal(next.ok, true);
+  assert.equal(state.players.p1.chips, 0);
+  assert.equal(state.players.p1.isEliminated, true);
+
+  // Elenen p1 bahis koyamaz
+  assert.equal(placeBlackjackBet(state, 'p1', 10).ok, false);
 });

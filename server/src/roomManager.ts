@@ -48,7 +48,21 @@ import {
   startNextBlackjackRound,
   toBlackjackPublicState,
 } from './blackjackEngine';
-import { BlackjackAction } from '@velvet-vice/shared';
+import { BlackjackAction, PokerAction } from '@velvet-vice/shared';
+import {
+  PokerState,
+  createPokerState,
+  performPokerAction,
+  startNextPokerHand,
+  toPokerPublicState,
+} from './pokerEngine';
+import {
+  BluffState,
+  createBluffState,
+  playBluffCards,
+  resolveBluffChallenge,
+  toBluffPublicState,
+} from './bluffEngine';
 import { db } from './db';
 import { env } from './env';
 
@@ -82,6 +96,8 @@ export interface Room {
   dice: DiceState | null;
   pisti: PistiState | null;
   blackjack: BlackjackState | null;
+  poker: PokerState | null;
+  bluff: BluffState | null;
   log: MatchLogEntry[];
   revealEndsAt: number | null;
   createdAt: number;
@@ -124,7 +140,11 @@ export type RoomBroadcaster = {
       | 'pisti_round_end'
       | 'blackjack_bet'
       | 'blackjack_action'
-      | 'blackjack_round_end',
+      | 'blackjack_round_end'
+      | 'poker_action'
+      | 'poker_hand_end'
+      | 'bluff_play'
+      | 'bluff_challenge',
     payload?: Record<string, unknown>,
   ) => void;
   emitRoomClosed: (roomCode: string, reason: string) => void;
@@ -235,7 +255,9 @@ export class RoomManager {
       input.gameMode === 'deck' ||
       input.gameMode === 'dice' ||
       input.gameMode === 'pisti' ||
-      input.gameMode === 'blackjack'
+      input.gameMode === 'blackjack' ||
+      input.gameMode === 'poker' ||
+      input.gameMode === 'bluff'
     ) {
       base.gameMode = input.gameMode;
     }
@@ -304,6 +326,8 @@ export class RoomManager {
       dice: null,
       pisti: null,
       blackjack: null,
+      poker: null,
+      bluff: null,
       log: [],
       revealEndsAt: null,
       createdAt: Date.now(),
@@ -653,6 +677,8 @@ export class RoomManager {
     room.dice = null;
     room.pisti = null;
     room.blackjack = null;
+    room.poker = null;
+    room.bluff = null;
     for (const p of room.players) {
       p.isEliminated = false;
       p.strikes = 0;
@@ -728,16 +754,46 @@ export class RoomManager {
       this.addLog(room, `${firstPlayer.nickname} ilk kartı oynuyor.`, 'info');
       room.currentTurnPlayerId = firstPlayer.id;
       this.scheduleTurnTimer(room);
-    } else {
+    } else if (room.settings.gameMode === 'blackjack') {
       room.deck = null;
       room.dice = null;
       room.pisti = null;
+      room.poker = null;
+      room.bluff = null;
       room.blackjack = createBlackjackState(activeIds);
       room.currentTurnPlayerId = null;
       room.turnEndsAt = null;
       this.addLog(
         room,
         `Maç #${room.matchNumber} — Blackjack (21) başladı! Sanal fiş bahsinizi koyun (min 10).`,
+        'info',
+      );
+    } else if (room.settings.gameMode === 'poker') {
+      room.deck = null;
+      room.dice = null;
+      room.pisti = null;
+      room.blackjack = null;
+      room.bluff = null;
+      room.poker = createPokerState(room.players.map((p) => ({ id: p.id, nickname: p.nickname })));
+      room.currentTurnPlayerId = room.poker.activePlayerId;
+      this.scheduleTurnTimer(room);
+      this.addLog(
+        room,
+        `Maç #${room.matchNumber} — Texas Hold'em Poker başladı! Blind: ${room.poker.smallBlind}/${room.poker.bigBlind}.`,
+        'info',
+      );
+    } else {
+      room.deck = null;
+      room.dice = null;
+      room.pisti = null;
+      room.blackjack = null;
+      room.poker = null;
+      room.bluff = createBluffState(activeIds);
+      room.currentTurnPlayerId = firstPlayer.id;
+      this.scheduleTurnTimer(room);
+      this.addLog(
+        room,
+        `Maç #${room.matchNumber} — Klasik Blöf başladı! İlk değer: As (A).`,
         'info',
       );
     }
@@ -1454,6 +1510,14 @@ export class RoomManager {
         room.turnTimer = null;
       }
       room.turnEndsAt = null;
+      for (const p of room.players) {
+        const bp = room.blackjack.players[p.id];
+        if (bp?.isEliminated && !p.isEliminated) {
+          p.isEliminated = true;
+          p.expression = 'defeat';
+          this.addLog(room, `${p.nickname} fişlerini tükettiği için elendi.`, 'elimination');
+        }
+      }
       this.addLog(room, 'Krupiye (Dealer) oynadı — el sonuçlandı!', 'truth');
       this.broadcaster.emitRoomEvent(room, 'blackjack_round_end');
     } else if (room.blackjack.bjPhase === 'playing') {
@@ -1479,12 +1543,223 @@ export class RoomManager {
       return { ok: false, error: 'Mevcut el henüz bitmedi.' };
     }
 
-    startNextBlackjackRound(room.blackjack);
+    const nextRes = startNextBlackjackRound(room.blackjack);
+    if (!nextRes.ok) {
+      return { ok: false, error: nextRes.error || 'Yeni el başlatılamadı.' };
+    }
+    // Elenen oyuncuları senkronize et
+    for (const p of room.players) {
+      const bp = room.blackjack.players[p.id];
+      if (bp?.isEliminated) {
+        p.isEliminated = true;
+        p.expression = 'defeat';
+      }
+    }
     room.currentTurnPlayerId = null;
     room.turnEndsAt = null;
     room.turnSequence += 1;
     this.addLog(room, `El #${room.blackjack.roundNumber} — Bahisler açıldı!`, 'info');
     this.broadcaster.emitRoomState(room);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Poker (Texas Hold'em) Actions
+  // ---------------------------------------------------------------------------
+
+  handlePokerAction(
+    socketId: string,
+    action: PokerAction,
+    amount: number | undefined,
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'Bir odada değilsiniz.' };
+    const { room, player } = ctx;
+    if (room.settings.gameMode !== 'poker' || !room.poker) {
+      return { ok: false, error: 'Bu oda Poker oynamıyor.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Şu anda hamle yapılamaz.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Geçersiz veya eski hamle.' };
+    }
+
+    const res = performPokerAction(room.poker, player.id, action, amount);
+    if (!res.ok) return res;
+
+    this.addLog(room, `${player.nickname}: ${room.poker.players[player.id]?.lastActionLabel ?? action}`, 'claim');
+    this.broadcaster.emitRoomEvent(room, 'poker_action', { playerId: player.id, action });
+
+    room.currentTurnPlayerId = room.poker.activePlayerId;
+    room.turnSequence += 1;
+
+    if (res.handEnded) {
+      if (room.turnTimer) {
+        clearTimeout(room.turnTimer);
+        room.turnTimer = null;
+      }
+      room.turnEndsAt = null;
+      for (const p of room.players) {
+        if (room.poker.players[p.id]?.isEliminated) {
+          p.isEliminated = true;
+          p.expression = 'defeat';
+        }
+      }
+      if (room.poker.winnerSummary) {
+        this.addLog(room, room.poker.winnerSummary, 'truth');
+      }
+      this.broadcaster.emitRoomEvent(room, 'poker_hand_end');
+    } else {
+      this.scheduleTurnTimer(room);
+    }
+
+    this.broadcaster.emitRoomState(room);
+    return { ok: true };
+  }
+
+  handlePokerNextHand(socketId: string): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'Bir odada değilsiniz.' };
+    const { room, player } = ctx;
+    if (room.settings.gameMode !== 'poker' || !room.poker) {
+      return { ok: false, error: 'Bu oda Poker oynamıyor.' };
+    }
+    if (!player.isHost) {
+      return { ok: false, error: 'Yeni eli yalnızca oda kurucusu başlatabilir.' };
+    }
+    if (room.poker.street !== 'showdown') {
+      return { ok: false, error: 'Mevcut el henüz bitmedi.' };
+    }
+
+    const res = startNextPokerHand(room.poker);
+    if (!res.ok) {
+      const winner = room.players.find((p) => !p.isEliminated) ?? room.players[0];
+      this.finishMatch(room, winner);
+      return { ok: true };
+    }
+
+    room.currentTurnPlayerId = room.poker.activePlayerId;
+    room.turnSequence += 1;
+    this.scheduleTurnTimer(room);
+    this.addLog(room, `El #${room.poker.handNumber} — Yeni kartlar dağıtıldı!`, 'info');
+    this.broadcaster.emitRoomState(room);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Klasik Blöf Actions
+  // ---------------------------------------------------------------------------
+
+  handleBluffPlay(
+    socketId: string,
+    cardIds: string[],
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'Bir odada değilsiniz.' };
+    const { room, player } = ctx;
+    if (room.settings.gameMode !== 'bluff' || !room.bluff) {
+      return { ok: false, error: 'Bu oda Blöf oynamıyor.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Mevcut açılışın bitmesini bekleyin.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'Sıra sizde değil.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Geçersiz veya eski hamle.' };
+    }
+
+    const res = playBluffCards(room.bluff, player.id, player.nickname, cardIds, room.turnSequence);
+    if (!res.ok) return res;
+
+    if (res.winnerId) {
+      const winner = room.players.find((p) => p.id === res.winnerId) ?? player;
+      this.finishMatch(room, winner);
+      return { ok: true };
+    }
+
+    player.stats.cardsPlayed += res.count;
+    player.expression = 'confident';
+    this.addLog(
+      room,
+      `${player.nickname} ${res.count} kartı kapalı oynadı — "${res.count}× ${res.declaredRank}".`,
+      'claim',
+    );
+    this.broadcaster.emitRoomEvent(room, 'bluff_play', { playerId: player.id, count: res.count });
+    const nextId = this.getNextActivePlayerId(room, player.id);
+    this.advanceTurn(room, nextId);
+    return { ok: true };
+  }
+
+  handleBluffChallenge(
+    socketId: string,
+    turnSequence: number,
+  ): { ok: true } | { ok: false; error: string } {
+    const ctx = this.getSocketContext(socketId);
+    if (!ctx) return { ok: false, error: 'Bir odada değilsiniz.' };
+    const { room, player } = ctx;
+    if (room.settings.gameMode !== 'bluff' || !room.bluff) {
+      return { ok: false, error: 'Bu oda Blöf oynamıyor.' };
+    }
+    if (room.phase !== 'playing') {
+      return { ok: false, error: 'Şu anda itiraz edilemez.' };
+    }
+    if (room.currentTurnPlayerId !== player.id) {
+      return { ok: false, error: 'Sıra sizde değil.' };
+    }
+    if (!room.bluff.currentClaim || room.bluff.currentClaim.playerId === player.id) {
+      return { ok: false, error: 'İtiraz edilecek bir hamle yok.' };
+    }
+    if (turnSequence !== room.turnSequence) {
+      return { ok: false, error: 'Geçersiz veya eski hamle.' };
+    }
+
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+
+    const { result, wasBluff, pickupPlayerId, winnerId } = resolveBluffChallenge(
+      room.bluff,
+      player.id,
+      player.nickname,
+    );
+
+    this.addLog(
+      room,
+      wasBluff
+        ? `BLÖF YAKALANDI! ${result.accusedName} ortadaki ${result.pileSize} kartı eline aldı.`
+        : `DOĞRU ÇIKTI! ${result.challengerName} ortadaki ${result.pileSize} kartı eline aldı.`,
+      wasBluff ? 'bluff' : 'truth',
+    );
+    this.broadcaster.emitRoomEvent(room, 'bluff_challenge', {
+      wasBluff,
+      pickupPlayerId,
+    });
+
+    if (winnerId) {
+      const winner = room.players.find((p) => p.id === winnerId) ?? player;
+      this.finishMatch(room, winner);
+      return { ok: true };
+    }
+
+    room.phase = 'revealing';
+    room.turnEndsAt = null;
+    room.revealEndsAt = Date.now() + env.revealDurationMs;
+    this.broadcaster.emitRoomState(room);
+
+    room.revealTimer = setTimeout(() => {
+      const r = this.rooms.get(room.code);
+      if (!r || r.phase !== 'revealing') return;
+      r.phase = 'playing';
+      r.revealEndsAt = null;
+      this.advanceTurn(r, pickupPlayerId);
+    }, env.revealDurationMs);
+
     return { ok: true };
   }
 
@@ -1520,6 +1795,8 @@ export class RoomManager {
       dice: room.dice ? toDicePublicState(room.dice, activeIds, recipientPlayerId) : null,
       pisti: room.pisti ? toPistiPublicState(room.pisti, recipientPlayerId) : null,
       blackjack: room.blackjack ? toBlackjackPublicState(room.blackjack, recipientPlayerId) : null,
+      poker: room.poker ? toPokerPublicState(room.poker, recipientPlayerId) : null,
+      bluff: room.bluff ? toBluffPublicState(room.bluff, recipientPlayerId) : null,
       log: room.log.slice(-30),
       revealEndsAt: room.revealEndsAt,
       createdAt: room.createdAt,

@@ -17,7 +17,7 @@ interface Props {
   onNextRound: () => void;
 }
 
-const CHIP_PRESETS = [10, 25, 50, 100, 250];
+const CHIP_PRESETS = [10, 25, 50, 100, 250, 1000];
 
 const OUTCOME_LABELS: Record<BlackjackHandOutcome, { text: string; cls: string }> = {
   pending: { text: '', cls: '' },
@@ -121,7 +121,13 @@ export const BlackjackTable: React.FC<Props> = ({
                 </span>
               </div>
 
-              {bj.bjPhase === 'betting' ? (
+              {bp.isEliminated ? (
+                <div className="py-4 text-center">
+                  <span className="rounded-full border border-red-500/50 bg-red-950/75 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-red-200">
+                    ELENDİ (İzleyici)
+                  </span>
+                </div>
+              ) : bj.bjPhase === 'betting' ? (
                 <div className="py-4 text-center text-[11px]">
                   {bp.hasPlacedBet ? (
                     <span className="rounded-full border border-emerald-400/40 bg-emerald-900/50 px-3 py-1 font-semibold text-emerald-200">
@@ -204,7 +210,11 @@ export const BlackjackTable: React.FC<Props> = ({
           </span>
         </div>
 
-        {bj.bjPhase === 'betting' && myBj && !myBj.hasPlacedBet && (
+        {myBj?.isEliminated ? (
+          <div className="rounded-xl border border-red-500/45 bg-red-950/60 px-4 py-2 text-xs font-semibold text-red-200">
+            Bakiyeniz tükendiği için elendiniz — masayı izleyici olarak takip edebilirsiniz.
+          </div>
+        ) : bj.bjPhase === 'betting' && myBj && !myBj.hasPlacedBet && (
           <div className="flex flex-wrap items-center justify-center gap-2">
             {CHIP_PRESETS.map((val) => (
               <button

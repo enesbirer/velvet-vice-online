@@ -194,7 +194,18 @@ export function App() {
           audio.chipClink();
           break;
         case 'blackjack_round_end':
+        case 'poker_hand_end':
           audio.revealTruth();
+          break;
+        case 'poker_action':
+          audio.chipClink();
+          break;
+        case 'bluff_play':
+          audio.cardPlace();
+          break;
+        case 'bluff_challenge':
+          if (evt.payload?.wasBluff) audio.revealBluff();
+          else audio.revealTruth();
           break;
         default:
           break;
@@ -475,6 +486,38 @@ export function App() {
             getSocket().emit('blackjack:next_round', (res) => {
               if (res && !res.ok) setError(res.error || 'Yeni el başlatılamadı.');
             });
+          }}
+          onPokerAction={(action, amount) => {
+            getSocket().emit(
+              'poker:action',
+              { action, amount, turnSequence: roomState.turnSequence },
+              (res) => {
+                if (res && !res.ok) setError(res.error || 'Geçersiz poker hamlesi.');
+              },
+            );
+          }}
+          onPokerNextHand={() => {
+            getSocket().emit('poker:next_hand', (res) => {
+              if (res && !res.ok) setError(res.error || 'Yeni el başlatılamadı.');
+            });
+          }}
+          onBluffPlay={(cardIds) => {
+            getSocket().emit(
+              'bluff:play_cards',
+              { cardIds, turnSequence: roomState.turnSequence },
+              (res) => {
+                if (res && !res.ok) setError(res.error || 'Geçersiz hamle.');
+              },
+            );
+          }}
+          onBluffChallenge={() => {
+            getSocket().emit(
+              'bluff:challenge',
+              { turnSequence: roomState.turnSequence },
+              (res) => {
+                if (res && !res.ok) setError(res.error || 'Şu anda itiraz edilemez.');
+              },
+            );
           }}
           error={error}
         />

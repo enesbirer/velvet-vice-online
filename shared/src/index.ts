@@ -2,7 +2,7 @@
 // VELVET VICE: THE LAST BLUFF — Shared Types & Constants
 // =============================================================================
 
-export type GameMode = 'deck' | 'dice' | 'pisti' | 'blackjack';
+export type GameMode = 'deck' | 'dice' | 'pisti' | 'blackjack' | 'poker' | 'bluff';
 
 export type CharacterId =
   | 'vesper'
@@ -278,6 +278,7 @@ export interface BlackjackPlayerView {
   chips: number;
   bet: number; // initial/current round bet selected
   hasPlacedBet: boolean;
+  isEliminated: boolean;
   hands: BlackjackHandView[];
   activeHandIndex: number;
   roundNet: number;
@@ -299,6 +300,120 @@ export interface BlackjackPublicState {
   canStand: boolean;
   canDouble: boolean;
   canSplit: boolean;
+}
+
+// -----------------------------------------------------------------------------
+// Poker (Texas Hold'em) Mode Types
+// -----------------------------------------------------------------------------
+
+export type PokerStreet = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
+export type PokerAction = 'check' | 'bet' | 'call' | 'raise' | 'fold' | 'all_in';
+
+export type PokerHandCategory =
+  | 'high_card'
+  | 'one_pair'
+  | 'two_pair'
+  | 'three_of_a_kind'
+  | 'straight'
+  | 'flush'
+  | 'full_house'
+  | 'four_of_a_kind'
+  | 'straight_flush'
+  | 'royal_flush';
+
+export interface PokerEvaluatedHand {
+  category: PokerHandCategory;
+  rank: number; // 1 (high card) .. 10 (royal flush)
+  label: string; // Turkish display label
+  tiebreakers: number[]; // descending values for exact comparison
+  bestFive: Card[];
+}
+
+export interface PokerSidePotView {
+  amount: number;
+  eligiblePlayerIds: string[];
+  winnerIds?: string[];
+}
+
+export interface PokerPlayerView {
+  playerId: string;
+  chips: number;
+  streetBet: number;
+  totalBet: number;
+  folded: boolean;
+  allIn: boolean;
+  isEliminated: boolean;
+  isDealer: boolean;
+  isSmallBlind: boolean;
+  isBigBlind: boolean;
+  holeCards: Card[]; // populated ONLY for owner, or everyone at showdown (if not folded)
+  handCount: number;
+  lastActionLabel: string | null;
+  evaluatedHand: PokerEvaluatedHand | null; // showdown only
+  roundWon: number;
+}
+
+export interface PokerPublicState {
+  handNumber: number;
+  street: PokerStreet;
+  smallBlind: number;
+  bigBlind: number;
+  pot: number;
+  currentBet: number;
+  minRaise: number;
+  communityCards: Card[];
+  sidePots: PokerSidePotView[];
+  players: Record<string, PokerPlayerView>;
+  activePlayerId: string | null;
+  canCheck: boolean;
+  canCall: boolean;
+  callAmount: number;
+  canBet: boolean;
+  canRaise: boolean;
+  minBetTo: number;
+  maxBetTo: number;
+  canFold: boolean;
+  canAllIn: boolean;
+  winnerSummary: string | null;
+}
+
+// -----------------------------------------------------------------------------
+// Klasik Blöf Mode Types
+// -----------------------------------------------------------------------------
+
+export type BluffRank = 'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '10' | 'J' | 'Q' | 'K';
+
+export interface BluffClaimView {
+  playerId: string;
+  playerName: string;
+  count: number;
+  declaredRank: BluffRank;
+  turnNumber: number;
+}
+
+export interface BluffChallengeResult {
+  challengerId: string;
+  challengerName: string;
+  accusedId: string;
+  accusedName: string;
+  declaredRank: BluffRank;
+  revealedCards: Card[];
+  cardValidity: boolean[];
+  wasBluff: boolean;
+  pickupPlayerId: string;
+  pickupPlayerName: string;
+  pileSize: number;
+  timestamp: number;
+}
+
+export interface BluffPublicState {
+  currentRequiredRank: BluffRank;
+  pileCount: number;
+  currentClaim: BluffClaimView | null;
+  lastChallenge: BluffChallengeResult | null;
+  handCounts: Record<string, number>;
+  myHand: Card[]; // ONLY populated for the receiving player
+  winnerId: string | null;
 }
 
 // -----------------------------------------------------------------------------
@@ -359,6 +474,8 @@ export interface GamePublicState {
   dice: DicePublicState | null;
   pisti: PistiPublicState | null;
   blackjack: BlackjackPublicState | null;
+  poker: PokerPublicState | null;
+  bluff: BluffPublicState | null;
   log: MatchLogEntry[];
   revealEndsAt: number | null;
   createdAt: number;
@@ -450,7 +567,11 @@ export interface ServerToClientEvents {
       | 'pisti_round_end'
       | 'blackjack_bet'
       | 'blackjack_action'
-      | 'blackjack_round_end';
+      | 'blackjack_round_end'
+      | 'poker_action'
+      | 'poker_hand_end'
+      | 'bluff_play'
+      | 'bluff_challenge';
     payload?: Record<string, unknown>;
   }) => void;
   'system:error': (message: string) => void;
@@ -517,4 +638,17 @@ export interface ClientToServerEvents {
     cb?: (res: AckResult) => void,
   ) => void;
   'blackjack:next_round': (cb?: (res: AckResult) => void) => void;
+  'poker:action': (
+    payload: { action: PokerAction; amount?: number; turnSequence: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
+  'poker:next_hand': (cb?: (res: AckResult) => void) => void;
+  'bluff:play_cards': (
+    payload: { cardIds: string[]; turnSequence: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
+  'bluff:challenge': (
+    payload: { turnSequence: number },
+    cb?: (res: AckResult) => void,
+  ) => void;
 }

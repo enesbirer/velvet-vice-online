@@ -193,6 +193,47 @@ export function createSocketServer(io: VelvetIO): RoomManager {
       cb?.(res);
     });
 
+    socket.on('poker:action', (payload, cb) => {
+      const action = payload?.action;
+      if (
+        action !== 'check' &&
+        action !== 'bet' &&
+        action !== 'call' &&
+        action !== 'raise' &&
+        action !== 'fold' &&
+        action !== 'all_in'
+      ) {
+        cb?.({ ok: false, error: 'Geçersiz poker hamlesi.' });
+        return;
+      }
+      const res = manager.handlePokerAction(
+        socket.id,
+        action,
+        payload?.amount,
+        Number(payload?.turnSequence ?? -1),
+      );
+      cb?.(res);
+    });
+
+    socket.on('poker:next_hand', (cb) => {
+      const res = manager.handlePokerNextHand(socket.id);
+      cb?.(res);
+    });
+
+    socket.on('bluff:play_cards', (payload, cb) => {
+      const res = manager.handleBluffPlay(
+        socket.id,
+        Array.isArray(payload?.cardIds) ? payload.cardIds : [],
+        Number(payload?.turnSequence ?? -1),
+      );
+      cb?.(res);
+    });
+
+    socket.on('bluff:challenge', (payload, cb) => {
+      const res = manager.handleBluffChallenge(socket.id, Number(payload?.turnSequence ?? -1));
+      cb?.(res);
+    });
+
     socket.on('disconnect', () => {
       manager.handleDisconnect(socket.id);
     });

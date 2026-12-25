@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BlackjackAction, GameMode, GamePublicState } from '@velvet-vice/shared';
+import { BlackjackAction, GameMode, GamePublicState, PokerAction } from '@velvet-vice/shared';
 import {
   Clock,
   LogOut,
@@ -15,6 +15,8 @@ import { DeckTable } from './DeckTable';
 import { DiceTable } from './DiceTable';
 import { PistiTable } from './PistiTable';
 import { BlackjackTable } from './BlackjackTable';
+import { PokerTable } from './PokerTable';
+import { BluffTable } from './BluffTable';
 import { DiceCupBadge } from './DiceView';
 
 interface Props {
@@ -32,6 +34,10 @@ interface Props {
   onBlackjackBet: (amount: number) => void;
   onBlackjackAction: (action: BlackjackAction) => void;
   onBlackjackNextRound: () => void;
+  onPokerAction: (action: PokerAction, amount?: number) => void;
+  onPokerNextHand: () => void;
+  onBluffPlay: (cardIds: string[]) => void;
+  onBluffChallenge: () => void;
   error: string | null;
 }
 
@@ -40,6 +46,8 @@ const MODE_TITLES: Record<GameMode, string> = {
   dice: 'YALANCI ZAR',
   pisti: 'PİŞTİ',
   blackjack: 'BLACKJACK (21)',
+  poker: 'TEXAS HOLD\'EM POKER',
+  bluff: 'BLÖF',
 };
 
 export const GameTableView: React.FC<Props> = ({
@@ -57,6 +65,10 @@ export const GameTableView: React.FC<Props> = ({
   onBlackjackBet,
   onBlackjackAction,
   onBlackjackNextRound,
+  onPokerAction,
+  onPokerNextHand,
+  onBluffPlay,
+  onBluffChallenge,
   error,
 }) => {
   const [secondsLeft, setSecondsLeft] = useState<number>(state.settings.turnTimerSeconds);
@@ -149,7 +161,7 @@ export const GameTableView: React.FC<Props> = ({
       </header>
 
       {/* Rakipler / Diğer Oyuncular (Blackjack kendi içinde 4 koltuğu gösterir) */}
-      {state.settings.gameMode !== 'blackjack' && (
+      {state.settings.gameMode !== 'blackjack' && state.settings.gameMode !== 'poker' && (
         <div className="mb-2 flex flex-wrap items-center justify-center gap-2 sm:gap-4">
           {opponents.map((op) => {
             const isTurn = state.phase === 'playing' && state.currentTurnPlayerId === op.id;
@@ -158,7 +170,9 @@ export const GameTableView: React.FC<Props> = ({
                 ? state.deck?.handCounts[op.id] ?? 0
                 : state.settings.gameMode === 'pisti'
                   ? state.pisti?.handCounts[op.id] ?? 0
-                  : state.dice?.diceCounts[op.id] ?? 0;
+                  : state.settings.gameMode === 'bluff'
+                    ? state.bluff?.handCounts[op.id] ?? 0
+                    : state.dice?.diceCounts[op.id] ?? 0;
 
             return (
               <div
@@ -278,6 +292,20 @@ export const GameTableView: React.FC<Props> = ({
                 state={state}
                 myPlayerId={myPlayerId}
                 onPlayCard={onPistiPlay}
+              />
+            ) : state.settings.gameMode === 'poker' ? (
+              <PokerTable
+                state={state}
+                myPlayerId={myPlayerId}
+                onAction={onPokerAction}
+                onNextHand={onPokerNextHand}
+              />
+            ) : state.settings.gameMode === 'bluff' ? (
+              <BluffTable
+                state={state}
+                myPlayerId={myPlayerId}
+                onPlayCards={onBluffPlay}
+                onChallenge={onBluffChallenge}
               />
             ) : (
               <BlackjackTable

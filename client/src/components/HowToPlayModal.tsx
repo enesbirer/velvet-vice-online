@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
-  const [tab, setTab] = useState<'deck' | 'dice' | 'pisti' | 'blackjack'>('deck');
+  const [tab, setTab] = useState<'deck' | 'dice' | 'pisti' | 'blackjack' | 'poker' | 'bluff'>('deck');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -37,11 +37,13 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
             { id: 'dice', label: 'Yalancı Zar', icon: Dices },
             { id: 'pisti', label: 'Pişti', icon: Layers },
             { id: 'blackjack', label: 'Blackjack (21)', icon: Coins },
+            { id: 'poker', label: 'Poker', icon: Spade },
+            { id: 'bluff', label: 'Blöf', icon: Layers },
           ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id as 'deck' | 'dice' | 'pisti' | 'blackjack')}
+              onClick={() => setTab(id as 'deck' | 'dice' | 'pisti' | 'blackjack' | 'poker' | 'bluff')}
               className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 tab === id
                   ? 'bg-[#7d142a] text-[#fff3d6]'
@@ -124,6 +126,36 @@ export const HowToPlayModal: React.FC<Props> = ({ onClose }) => {
                 <li>İlk iki kartta 21 doğal <strong>Blackjack</strong> sayılır ve <strong>3:2</strong> öder.</li>
                 <li>Hamleler: <strong>Hit</strong> (kart çek), <strong>Stand</strong> (dur), <strong>Double Down</strong> (bahsi 2x yapıp tek kart çek), <strong>Split</strong> (aynı değerde iki kartı iki ele böl; bölünen Aslara tek kart verilir).</li>
                 <li>Krupiye <strong>17 ve üzerinde (Soft 17 dahil)</strong> durur. Eşitlikte <strong>Push</strong> (bahis iade) uygulanır.</li>
+                <li>Bahis seçenekleri: 10, 25, 50, 100, 250 ve <strong>1000</strong> sanal fiş. Bakiyesi minimum bahsin altına düşen oyuncu elenir ve izleyici olur.</li>
+              </ul>
+            </>
+          )}
+
+          {tab === 'poker' && (
+            <>
+              <p>
+                2–4 oyuncu <strong className="text-[#f3dc8a]">Texas Hold&apos;em</strong> kurallarıyla
+                sanal fişlerle mücadele eder (başlangıç 1000, blind 10/20).
+              </p>
+              <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
+                <li>Her oyuncuya 2 kapalı kart, masaya sırasıyla Flop (3), Turn (1) ve River (1) açılır.</li>
+                <li>Hamleler: <strong>Check, Bet, Call, Raise, Fold ve All-in</strong>.</li>
+                <li>Tüm el sıralamaları (Royal Flush&apos;tan Yüksek Karta kadar), eşitlikte pot paylaşımı ve All-in <strong>Side Pot</strong> hesaplamaları sunucuda yapılır.</li>
+              </ul>
+            </>
+          )}
+
+          {tab === 'bluff' && (
+            <>
+              <p>
+                Geleneksel <strong className="text-[#f3dc8a]">52 kartlık Blöf</strong> (jokersiz).
+                Kartlar 2–4 oyuncuya eşit dağıtılır.
+              </p>
+              <ul className="list-disc space-y-1.5 pl-5 text-xs text-[#cfc2ad]">
+                <li>Değer sırası <strong>A → 2 → 3 → … → 10 → J → Q → K → A</strong> şeklinde döner.</li>
+                <li>Sıran geldiğinde 1 veya daha fazla kartı kapalı atıp istenen değerde olduğunu beyan edersin.</li>
+                <li>Sıradaki oyuncu <strong>Blöf!</strong> derse yalnızca son atılan kartlar açılır. Blöf çıktıysa atan, doğruysa itiraz eden tüm orta yığını eline alır.</li>
+                <li>Son kartını atan oyuncu itiraz edilmezse veya doğru çıkarsa oyunu kazanır.</li>
               </ul>
             </>
           )}

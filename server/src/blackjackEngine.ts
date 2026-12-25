@@ -37,6 +37,7 @@ export interface InternalBJPlayer {
   chips: number;
   bet: number;
   hasPlacedBet: boolean;
+  isEliminated: boolean;
   hands: InternalBJHand[];
   activeHandIndex: number;
   roundNet: number;
@@ -124,6 +125,7 @@ export function createBlackjackState(playerIds: string[]): BlackjackState {
       chips: BLACKJACK_STARTING_CHIPS,
       bet: BLACKJACK_MIN_BET,
       hasPlacedBet: false,
+      isEliminated: false,
       hands: [],
       activeHandIndex: 0,
       roundNet: 0,
@@ -154,6 +156,10 @@ export function placeBlackjackBet(
   }
   const player = state.players[playerId];
   if (!player) return { ok: false, error: 'Oyuncu masada bulunamadı.' };
+  if (player.isEliminated || player.chips < state.minBet) {
+    player.isEliminated = true;
+    return { ok: false, error: 'Yetersiz bakiye nedeniyle elendiniz (izleyici modundasınız).' };
+  }
   if (player.hasPlacedBet) {
     return { ok: false, error: 'Bu tur için bahsiniz zaten alındı.' };
   }
@@ -170,8 +176,12 @@ export function placeBlackjackBet(
   player.hasPlacedBet = true;
   player.roundNet = -bet;
 
-  // Tüm oyuncular bahis koyduysa dağıtıma geç
-  const everyoneBet = state.playerOrder.every((pid) => state.players[pid]?.hasPlacedBet);
+  // Tüm aktif (elenmemiş) oyuncular bahis koyduysa dağıtıma geç
+  const activePlayers = state.playerOrder
+    .map((pid) => state.players[pid])
+    .filter((p) => p && !p.isEliminated);
+  const everyoneBet =
+    activePlayers.length > 0 && activePlayers.every((p) => p.hasPlacedBet);
   if (everyoneBet) {
     dealInitialRound(state);
     return { ok: true, roundStarted: true };
@@ -185,7 +195,10 @@ export function dealInitialRound(state: BlackjackState): void {
 
   for (const pid of state.playerOrder) {
     const p = state.players[pid];
-    if (!p) continue;
+    if (!p || p.isEliminated) {
+      if (p) p.hands = [];
+      continue;
+    }
     p.hands = [
       {
         id: generateId('hand'),
@@ -204,17 +217,21 @@ export function dealInitialRound(state: BlackjackState): void {
     p.activeHandIndex = 0;
   }
 
-  // Sırayla 2'şer kart dağıt
+  // Sırayla 2'şer kart dağıt (yalnızca elenmemiş oyunculara)
   for (let r = 0; r < 2; r++) {
     for (const pid of state.playerOrder) {
-      state.players[pid].hands[0].cards.push(drawFromShoe(state));
+      const p = state.players[pid];
+      if (!p || p.isEliminated || p.hands.length === 0) continue;
+      p.hands[0].cards.push(drawFromShoe(state));
     }
     state.dealerCards.push(drawFromShoe(state));
   }
 
   // Doğal Blackjack kontrolü
   for (const pid of state.playerOrder) {
-    const hand = state.players[pid].hands[0];
+    const p = state.players[pid];
+    if (!p || p.isEliminated || p.hands.length === 0) continue;
+    const hand = p.hands[0];
     if (isNaturalBlackjack(hand.cards, false)) {
       hand.isBlackjack = true;
       hand.isStanding = true;
@@ -412,12 +429,24 @@ export function runDealerAndSettle(state: BlackjackState): void {
 
     player.chips += totalReturned;
     player.roundNet += totalReturned;
+    // Bakiye minimum bahsin altına düşerse oyuncu elenir; asla bedava fiş verilmez.
+    if (player.chips < state.minBet) {
+      player.isEliminated = true;
+    }
   }
 
   state.bjPhase = 'round_over';
 }
 
-export function startNextBlackjackRound(state: BlackjackState): void {
+export function startNextBlackjackRound(state: BlackjackState): { ok: boolean; error?: string } {
+  const survivors = state.playerOrder
+    .map((pid) => state.players[pid])
+    .filter((p) => p && !p.isEliminated && p.chips >= state.minBet);
+
+  if (survivors.length === 0) {
+    return { ok: false, error: 'Bakiyesi kalan aktif oyuncu kalmadı. Maç sona erdi.' };
+  }
+
   state.roundNumber += 1;
   state.bjPhase = 'betting';
   state.dealerCards = [];
@@ -427,9 +456,13 @@ export function startNextBlackjackRound(state: BlackjackState): void {
 
   for (const pid of state.playerOrder) {
     const p = state.players[pid];
-    // Bakiyesi min bahsin altına düşerse sosyal oyun olduğu için 1000 sanal fişle yenile
     if (p.chips < state.minBet) {
-      p.chips = BLACKJACK_STARTING_CHIPS;
+      p.isEliminated = true;
+      p.hasPlacedBet = false;
+      p.hands = [];
+      p.activeHandIndex = 0;
+      p.roundNet = 0;
+      continue;
     }
     p.bet = Math.min(p.bet || state.minBet, p.chips);
     if (p.bet < state.minBet) p.bet = state.minBet;
@@ -438,6 +471,7 @@ export function startNextBlackjackRound(state: BlackjackState): void {
     p.activeHandIndex = 0;
     p.roundNet = 0;
   }
+  return { ok: true };
 }
 
 export function toBlackjackPublicState(
@@ -470,6 +504,7 @@ export function toBlackjackPublicState(
       chips: p.chips,
       bet: p.bet,
       hasPlacedBet: p.hasPlacedBet,
+      isEliminated: p.isEliminated,
       hands,
       activeHandIndex: p.activeHandIndex,
       roundNet: p.roundNet,
